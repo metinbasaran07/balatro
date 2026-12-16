@@ -1,0 +1,7 @@
+.aistudio
+firestore.rules
+eslint.config.js
+firebase-blueprint.json
+security_spec.md
+public/assets/aistudio
+dev-dist

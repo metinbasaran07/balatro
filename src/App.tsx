@@ -17,6 +17,7 @@ import {
   RunInfoModal,
 } from './components/Modals';
 import { PlayingCardView } from './components/PlayingCard';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { SwirlBackground } from './components/SwirlBackground';
 import { BlindChipSprite, DeckSprite, SkipTagSprite } from './components/WikiSprite';
 import { CONSUMABLE_MAP, PLANET_DEFS, SPECTRAL_DEFS, TAROT_DEFS } from './data/consumables';
@@ -78,6 +79,7 @@ import { audio } from './utils/audio';
 import { formatBalatroNumber } from './utils/format';
 import { SeededRNG, nextUid } from './utils/rng';
 import {
+  formatGoogleSignInError,
   loadCloudProgress,
   mergePlayerProgress,
   saveCloudProgress,
@@ -245,12 +247,8 @@ export default function App() {
           ? `Bulut kaydı bağlandı: ${user.displayName || user.email || 'Google'}`
           : `Cloud save linked: ${user.displayName || user.email || 'Google'}`
       );
-    } catch {
-      notify(
-        langRef.current === 'tr'
-          ? 'Google girişi iptal edildi veya başarısız'
-          : 'Google sign-in cancelled or failed'
-      );
+    } catch (err) {
+      notify(formatGoogleSignInError(err, langRef.current));
     } finally {
       setCloudBusy(false);
     }
@@ -1826,7 +1824,7 @@ export default function App() {
       <div className="relative w-screen h-screen flex flex-col items-center justify-center p-6 overflow-hidden">
         <SwirlBackground mode="title" crtEnabled={settings.crtEnabled} />
 
-        <div className="absolute top-4 left-4 z-20 flex items-center gap-2">
+        <div className="absolute top-4 left-4 z-20 flex items-center gap-2 flex-wrap">
           {cloudUser ? (
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#1a222b]/90 border-2 border-[#22c55e]/60 balatro-shadow">
               <span className="w-2 h-2 rounded-full bg-[#22c55e]" />
@@ -1852,7 +1850,9 @@ export default function App() {
               {t.signInGoogle}
             </button>
           )}
+          <PWAInstallButton lang={lang} />
         </div>
+        <OfflineIndicator lang={lang} />
 
         <div className="absolute top-4 right-4 flex items-center gap-1.5 z-20">
           {(['en', 'tr'] as const).map((l) => (
@@ -2961,6 +2961,7 @@ export default function App() {
           onMainMenu={() => setRun(null)}
         />
       )}
+      <OfflineIndicator lang={lang} />
     </div>
   );
 }

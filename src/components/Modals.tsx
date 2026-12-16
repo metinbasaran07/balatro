@@ -22,6 +22,7 @@ import {
 } from './JokerCard';
 import { SuitIcon, formatRank, getSuitColor } from './PlayingCard';
 import { BlindChipSprite, DeckSprite, SkipTagSprite, StakeChipSprite } from './WikiSprite';
+import { PWAInstallButton } from './PWAInstallButton';
 import { formatBalatroNumber } from '../utils/format';
 import {
   DECK_UNLOCK_TASKS,
@@ -1021,6 +1022,10 @@ export const OptionsModal: React.FC<{
             )}
           </div>
         )}
+
+        <div className="flex justify-center empty:hidden">
+          <PWAInstallButton lang={settings.language} compact />
+        </div>
 
         {/* Language */}
         <div className="flex items-center justify-between bg-[#11161c] p-3 rounded-xl border border-slate-700">

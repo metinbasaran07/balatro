@@ -2,6 +2,7 @@ import { initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
   User,
+  browserPopupRedirectResolver,
   getAuth,
   onAuthStateChanged,
   signInWithPopup,
@@ -19,7 +20,12 @@ import {
 import firebaseConfig from '../firebase-applet-config.json';
 import { PlayerProgress, createDefaultProgress } from './engine/progression';
 
-const app = initializeApp(firebaseConfig);
+const overrideAuthDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN?.trim();
+const runtimeFirebaseConfig = overrideAuthDomain
+  ? { ...firebaseConfig, authDomain: overrideAuthDomain }
+  : firebaseConfig;
+
+const app = initializeApp(runtimeFirebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
@@ -90,11 +96,44 @@ export function subscribeAuth(cb: (user: User | null) => void): () => void {
   return onAuthStateChanged(auth, cb);
 }
 
+let pendingGoogleSignIn: Promise<User> | null = null;
+
 export async function signInWithGoogle(): Promise<User> {
+  if (pendingGoogleSignIn) {
+    return pendingGoogleSignIn;
+  }
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  const cred = await signInWithPopup(auth, provider);
-  return cred.user;
+  pendingGoogleSignIn = signInWithPopup(auth, provider, browserPopupRedirectResolver)
+    .then((cred) => cred.user)
+    .finally(() => {
+      pendingGoogleSignIn = null;
+    });
+  return pendingGoogleSignIn;
+}
+
+export function formatGoogleSignInError(error: unknown, lang: 'en' | 'tr'): string {
+  const code = (error as { code?: string } | null)?.code || '';
+  const msg = error instanceof Error ? error.message : String(error || '');
+  if (code === 'auth/unauthorized-domain') {
+    return lang === 'tr'
+      ? 'Bu alan adı Firebase Authentication Yetkili Alan Adları listesinde değil'
+      : 'This domain is not in Firebase Authentication Authorized Domains';
+  }
+  if (code === 'auth/popup-blocked') {
+    return lang === 'tr'
+      ? 'Açılır pencere tarayıcı tarafından engellendi; izin verip tekrar deneyin'
+      : 'Sign-in popup was blocked by the browser; allow popups and try again';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return lang === 'tr' ? 'Google giriş penceresi kapatıldı' : 'Google sign-in popup was closed';
+  }
+  if (msg.toLowerCase().includes('initial state') || msg.toLowerCase().includes('sessionstorage')) {
+    return lang === 'tr'
+      ? 'Tarayıcı oturum depolaması engellendi; normal tarayıcı sekmesinde veya izleme koruması kapalıyken deneyin'
+      : 'Browser sessionStorage was blocked; try a standard browser tab with tracking prevention relaxed';
+  }
+  return lang === 'tr' ? 'Google girişi iptal edildi veya başarısız' : 'Google sign-in cancelled or failed';
 }
 
 export async function signOutUser(): Promise<void> {

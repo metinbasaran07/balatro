@@ -192,6 +192,34 @@ class BalatroAudio {
     this.playTone(520, 0.18, 'sine', 0.16, 780, 0.07);
   }
 
+  packTear() {
+    this.syncMusic();
+    this.playTone(190, 0.14, 'sawtooth', 0.14, 640, 0, 1900);
+    this.playTone(440, 0.16, 'triangle', 0.18, 880, 0.05);
+    this.playTone(659.25, 0.22, 'sine', 0.16, 1046.5, 0.11);
+  }
+
+  tarotUse() {
+    this.syncMusic();
+    const notes = [392.0, 493.88, 587.33, 783.99];
+    notes.forEach((n, idx) => {
+      this.playTone(n, 0.2, 'sine', 0.15, n * 1.04, idx * 0.045);
+    });
+  }
+
+  planetLevelUp() {
+    this.syncMusic();
+    const notes = [440.0, 554.37, 659.25, 880.0, 1108.73];
+    notes.forEach((n, idx) => {
+      this.playTone(n, 0.24, 'triangle', 0.14, undefined, idx * 0.05, 2800);
+    });
+  }
+
+  scoreTick(step = 0) {
+    const f = 560 + (step % 6) * 55;
+    this.playTone(f, 0.045, 'sine', 0.09, f * 1.12);
+  }
+
   roundWin() {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {

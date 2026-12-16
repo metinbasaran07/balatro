@@ -1,0 +1,138 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 64));
+    }
+
+    function isNonNegInt(val) {
+      return val is int && val >= 0;
+    }
+
+    function isValidProgressStats(s) {
+      return s is map
+        && s.keys().hasAll([
+          'runsLost', 'runsWon', 'handsPlayed', 'faceCardsPlayed', 'jokersSold',
+          'cardsSold', 'cardsPlayed', 'cardsDiscarded', 'shopSpent', 'vouchersRedeemed',
+          'rerollsUsed', 'tarotsUsed', 'planetsUsed', 'tarotsBought', 'planetsBought',
+          'playingCardsBought', 'blankRedeemed', 'consecutiveOneHandRounds',
+          'consecutiveMaxInterestRounds', 'bestHandChips', 'maxAnteReached',
+          'wonDecks', 'wonStakes'
+        ])
+        && s.keys().hasOnly([
+          'runsLost', 'runsWon', 'handsPlayed', 'faceCardsPlayed', 'jokersSold',
+          'cardsSold', 'cardsPlayed', 'cardsDiscarded', 'shopSpent', 'vouchersRedeemed',
+          'rerollsUsed', 'tarotsUsed', 'planetsUsed', 'tarotsBought', 'planetsBought',
+          'playingCardsBought', 'blankRedeemed', 'consecutiveOneHandRounds',
+          'consecutiveMaxInterestRounds', 'bestHandChips', 'maxAnteReached',
+          'wonDecks', 'wonStakes'
+        ])
+        && isNonNegInt(s.runsLost)
+        && isNonNegInt(s.runsWon)
+        && isNonNegInt(s.handsPlayed)
+        && isNonNegInt(s.faceCardsPlayed)
+        && isNonNegInt(s.jokersSold)
+        && isNonNegInt(s.cardsSold)
+        && isNonNegInt(s.cardsPlayed)
+        && isNonNegInt(s.cardsDiscarded)
+        && isNonNegInt(s.shopSpent)
+        && isNonNegInt(s.vouchersRedeemed)
+        && isNonNegInt(s.rerollsUsed)
+        && isNonNegInt(s.tarotsUsed)
+        && isNonNegInt(s.planetsUsed)
+        && isNonNegInt(s.tarotsBought)
+        && isNonNegInt(s.planetsBought)
+        && isNonNegInt(s.playingCardsBought)
+        && isNonNegInt(s.blankRedeemed)
+        && isNonNegInt(s.consecutiveOneHandRounds)
+        && isNonNegInt(s.consecutiveMaxInterestRounds)
+        && isNonNegInt(s.bestHandChips)
+        && isNonNegInt(s.maxAnteReached)
+        && isBoundedStringList(s.wonDecks, 30)
+        && isBoundedStringList(s.wonStakes, 20);
+    }
+
+    function isValidPlayerProgress(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'unlockedJokers', 'unlockedVouchers', 'unlockedDecks', 'unlockedStakes',
+          'discoveredJokers', 'discoveredTarots', 'discoveredPlanets', 'discoveredSpectrals',
+          'discoveredVouchers', 'discoveredTags', 'discoveredBosses',
+          'stats', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'unlockedJokers', 'unlockedVouchers', 'unlockedDecks', 'unlockedStakes',
+          'discoveredJokers', 'discoveredTarots', 'discoveredPlanets', 'discoveredSpectrals',
+          'discoveredVouchers', 'discoveredTags', 'discoveredBosses',
+          'stats', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isBoundedStringList(data.unlockedJokers, 200)
+        && isBoundedStringList(data.unlockedVouchers, 50)
+        && isBoundedStringList(data.unlockedDecks, 30)
+        && isBoundedStringList(data.unlockedStakes, 20)
+        && isBoundedStringList(data.discoveredJokers, 200)
+        && isBoundedStringList(data.discoveredTarots, 40)
+        && isBoundedStringList(data.discoveredPlanets, 30)
+        && isBoundedStringList(data.discoveredSpectrals, 30)
+        && isBoundedStringList(data.discoveredVouchers, 50)
+        && isBoundedStringList(data.discoveredTags, 40)
+        && isBoundedStringList(data.discoveredBosses, 40)
+        && isValidProgressStats(data.stats)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /playerProgress/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidPlayerProgress(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidPlayerProgress(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'unlockedJokers', 'unlockedVouchers', 'unlockedDecks', 'unlockedStakes',
+          'discoveredJokers', 'discoveredTarots', 'discoveredPlanets', 'discoveredSpectrals',
+          'discoveredVouchers', 'discoveredTags', 'discoveredBosses',
+          'stats', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+  }
+}

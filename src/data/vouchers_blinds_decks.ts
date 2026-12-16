@@ -15,21 +15,49 @@ export const ANTE_BASE_CHIPS: Record<number, number> = {
   12: 300000000,
 };
 
+const ANTE_BASE_CHIPS_SCALING_2: Record<number, number> = {
+  1: 300,
+  2: 900,
+  3: 2600,
+  4: 8000,
+  5: 20000,
+  6: 36000,
+  7: 60000,
+  8: 100000,
+};
+
+const ANTE_BASE_CHIPS_SCALING_3: Record<number, number> = {
+  1: 300,
+  2: 1000,
+  3: 3200,
+  4: 9000,
+  5: 25000,
+  6: 60000,
+  7: 110000,
+  8: 200000,
+};
+
 export function getAnteBaseChips(ante: number, stakeId: string, deckId: string): number {
-  let base = ANTE_BASE_CHIPS[ante];
-  if (!base) {
+  const isTier3 = ['purple', 'orange', 'gold'].includes(stakeId);
+  const isTier2 = ['green', 'black', 'blue'].includes(stakeId);
+
+  let base: number;
+  if (isTier3 && ANTE_BASE_CHIPS_SCALING_3[ante]) {
+    base = ANTE_BASE_CHIPS_SCALING_3[ante];
+  } else if (isTier2 && ANTE_BASE_CHIPS_SCALING_2[ante]) {
+    base = ANTE_BASE_CHIPS_SCALING_2[ante];
+  } else if (ANTE_BASE_CHIPS[ante]) {
+    base = ANTE_BASE_CHIPS[ante];
+    if (ante >= 9) {
+      if (isTier3) base = Math.floor(base * 4);
+      else if (isTier2) base = Math.floor(base * 2);
+    }
+  } else {
     base = Math.floor(300000000 * Math.pow(35, ante - 12));
+    if (isTier3) base = Math.floor(base * 4);
+    else if (isTier2) base = Math.floor(base * 2);
   }
-  if (['green', 'black', 'blue', 'purple', 'orange', 'gold'].includes(stakeId)) {
-    if (ante >= 2) {
-      base = Math.floor(base * (1 + (ante - 1) * 0.25));
-    }
-  }
-  if (stakeId === 'purple' || stakeId === 'orange' || stakeId === 'gold') {
-    if (ante >= 3) {
-      base = Math.floor(base * 1.3);
-    }
-  }
+
   if (deckId === 'plasma') {
     base = base * 2;
   }

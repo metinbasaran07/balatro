@@ -133,31 +133,31 @@ function findStraightCards(cards: PlayingCard[], minLen: number, hasShortcut: bo
       if (diff >= 1 && diff <= maxStep) {
         chainRanks.push(curr);
         prev = curr;
-        if (chainRanks.length >= minLen) {
-          // Return cards matching those ranks (avoid duplicating Ace if both 14 and 1 somehow, though impossible in length <= 5)
-          const usedIds = new Set<string>();
-          const result: PlayingCard[] = [];
-          for (const r of chainRanks) {
-            const list = byRank.get(r) ?? [];
-            const pick = list.find((c) => !usedIds.has(c.id)) ?? list[0];
-            if (pick && !usedIds.has(pick.id)) {
-              usedIds.add(pick.id);
-              result.push(pick);
-            }
-          }
-          if (result.length >= minLen) return result;
+      }
+    }
+    if (chainRanks.length >= minLen) {
+      const usedIds = new Set<string>();
+      const result: PlayingCard[] = [];
+      for (const r of chainRanks) {
+        const list = byRank.get(r) ?? [];
+        const pick = list.find((c) => !usedIds.has(c.id)) ?? list[0];
+        if (pick && !usedIds.has(pick.id)) {
+          usedIds.add(pick.id);
+          result.push(pick);
         }
       }
+      if (result.length >= minLen) return result;
     }
   }
   return null;
 }
 
 export function evaluatePokerHand(cards: PlayingCard[], jokers: JokerInstance[]): EvaluatedHand {
-  const hasFourFingers = jokers.some((j) => j.defId === 'four_fingers');
-  const hasShortcut = jokers.some((j) => j.defId === 'shortcut');
-  const hasSmeared = jokers.some((j) => j.defId === 'smeared_joker');
-  const hasSplash = jokers.some((j) => j.defId === 'splash');
+  const activeJokers = jokers.filter((j) => !j.debuffed);
+  const hasFourFingers = activeJokers.some((j) => j.defId === 'four_fingers');
+  const hasShortcut = activeJokers.some((j) => j.defId === 'shortcut');
+  const hasSmeared = activeJokers.some((j) => j.defId === 'smeared_joker');
+  const hasSplash = activeJokers.some((j) => j.defId === 'splash');
 
   const minFlushLen = hasFourFingers ? 4 : 5;
   const minStraightLen = hasFourFingers ? 4 : 5;

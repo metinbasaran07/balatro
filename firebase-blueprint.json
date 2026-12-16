@@ -1,0 +1,101 @@
+{
+  "entities": {
+    "PlayerProgress": {
+      "title": "PlayerProgress",
+      "description": "Persistent player collection discoveries, unlocks, and cumulative progression statistics.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the progress owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "unlockedJokers": {
+          "type": "array",
+          "description": "List of unlocked Joker definition IDs."
+        },
+        "unlockedVouchers": {
+          "type": "array",
+          "description": "List of unlocked Voucher definition IDs."
+        },
+        "unlockedDecks": {
+          "type": "array",
+          "description": "List of unlocked Deck definition IDs."
+        },
+        "unlockedStakes": {
+          "type": "array",
+          "description": "List of unlocked Stake definition IDs."
+        },
+        "discoveredJokers": {
+          "type": "array",
+          "description": "List of discovered Joker IDs."
+        },
+        "discoveredTarots": {
+          "type": "array",
+          "description": "List of discovered Tarot IDs."
+        },
+        "discoveredPlanets": {
+          "type": "array",
+          "description": "List of discovered Planet IDs."
+        },
+        "discoveredSpectrals": {
+          "type": "array",
+          "description": "List of discovered Spectral IDs."
+        },
+        "discoveredVouchers": {
+          "type": "array",
+          "description": "List of discovered Voucher IDs."
+        },
+        "discoveredTags": {
+          "type": "array",
+          "description": "List of discovered Skip Tag IDs."
+        },
+        "discoveredBosses": {
+          "type": "array",
+          "description": "List of discovered Boss Blind IDs."
+        },
+        "stats": {
+          "type": "object",
+          "description": "Cumulative run and hand statistics used to evaluate unlock milestones."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when progress record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when progress record was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "unlockedJokers",
+        "unlockedVouchers",
+        "unlockedDecks",
+        "unlockedStakes",
+        "discoveredJokers",
+        "discoveredTarots",
+        "discoveredPlanets",
+        "discoveredSpectrals",
+        "discoveredVouchers",
+        "discoveredTags",
+        "discoveredBosses",
+        "stats",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/playerProgress/{userId}": {
+      "schema": {
+        "$ref": "#/entities/PlayerProgress"
+      },
+      "description": "Private per-user cloud save storing unlocked collection items, discovered entries, and cumulative progression counters."
+    }
+  }
+}

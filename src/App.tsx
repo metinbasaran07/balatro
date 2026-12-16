@@ -1,7 +1,9 @@
+import type { User } from 'firebase/auth';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BoosterPackView,
   ConsumableCardView,
+  ConsumableSpriteImage,
   JokerCardView,
   VoucherCardView,
 } from './components/JokerCard';
@@ -17,7 +19,7 @@ import {
 import { PlayingCardView } from './components/PlayingCard';
 import { SwirlBackground } from './components/SwirlBackground';
 import { BlindChipSprite, DeckSprite, SkipTagSprite } from './components/WikiSprite';
-import { CONSUMABLE_MAP, SPECTRAL_DEFS, TAROT_DEFS } from './data/consumables';
+import { CONSUMABLE_MAP, PLANET_DEFS, SPECTRAL_DEFS, TAROT_DEFS } from './data/consumables';
 import {
   BOSS_BLIND_MAP,
   DECK_MAP,
@@ -40,6 +42,7 @@ import {
   getBlindTargetScore,
   getConsumableSellValue,
   getEffectiveHandSize,
+  getEffectiveMaxConsumables,
   getEffectiveMaxJokers,
   getJokerSellValue,
   getMinMoney,
@@ -53,7 +56,15 @@ import {
 } from './engine/gameLogic';
 import { POKER_HAND_NAMES_TR, UI_TEXT } from './engine/i18n';
 import { POKER_HAND_ORDER, evaluatePokerHand, getHandStats, isFaceCard } from './engine/poker';
-import { calculateHandScore } from './engine/scoring';
+import {
+  PlayerProgress,
+  ProgressEventPayload,
+  applyProgressEvent,
+  createDefaultProgress,
+  loadProgress,
+  saveProgress,
+} from './engine/progression';
+import { calculateHandScore, resolveEffectiveJokerDefId } from './engine/scoring';
 import {
   BoosterPack,
   GameSettings,
@@ -66,6 +77,14 @@ import {
 import { audio } from './utils/audio';
 import { formatBalatroNumber } from './utils/format';
 import { SeededRNG, nextUid } from './utils/rng';
+import {
+  loadCloudProgress,
+  mergePlayerProgress,
+  saveCloudProgress,
+  signInWithGoogle,
+  signOutUser,
+  subscribeAuth,
+} from './firebase';
 
 const SAVE_KEY = 'balatro_clone_run_v1';
 const SETTINGS_KEY = 'balatro_clone_settings_v1';
@@ -135,13 +154,36 @@ export default function App() {
   const [showOptions, setShowOptions] = useState(false);
   const [titleAceFlipped, setTitleAceFlipped] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [progress, setProgress] = useState<PlayerProgress>(loadProgress);
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [triggerStepNonce, setTriggerStepNonce] = useState(0);
+  const [packBurst, setPackBurst] = useState<{ uid: string; pack: BoosterPack } | null>(null);
+  const [consumableFx, setConsumableFx] = useState<{
+    uid: string;
+    defId: string;
+    statusText?: string;
+    isNope?: boolean;
+  } | null>(null);
+  const [handLevelUpNotice, setHandLevelUpNotice] = useState<{ handName: string; level: number } | null>(null);
+  const [modifiedCardIds, setModifiedCardIds] = useState<Set<string>>(new Set());
 
   const toastTimerRef = useRef<number | null>(null);
   const scoringAbortRef = useRef(false);
   const dragJokerIdxRef = useRef<number | null>(null);
   const dragHandIdxRef = useRef<number | null>(null);
+  const progressRef = useRef<PlayerProgress>(progress);
+  const cloudUserRef = useRef<User | null>(cloudUser);
+  const cloudSaveTimerRef = useRef<number | null>(null);
+  const packBurstTimerRef = useRef<number | null>(null);
+  const consumableFxTimerRef = useRef<number | null>(null);
+  const handLevelTimerRef = useRef<number | null>(null);
+  const modifiedCardsTimerRef = useRef<number | null>(null);
 
   const lang = settings.language;
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  cloudUserRef.current = cloudUser;
   const t = UI_TEXT[lang];
 
   const triggerShake = useCallback(() => {
@@ -152,8 +194,178 @@ export default function App() {
   const notify = useCallback((msg: string) => {
     setToast(msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 2400);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
+
+  const scheduleCloudSave = useCallback((nextProgress: PlayerProgress) => {
+    if (cloudSaveTimerRef.current) window.clearTimeout(cloudSaveTimerRef.current);
+    cloudSaveTimerRef.current = window.setTimeout(() => {
+      const user = cloudUserRef.current;
+      if (user && user.emailVerified) {
+        void saveCloudProgress(user.uid, nextProgress).catch(() => {
+          // Error logged by handleFirestoreError inside firebase.ts
+        });
+      }
+    }, 1200);
+  }, []);
+
+  useEffect(() => {
+    const unsub = subscribeAuth((user) => {
+      setCloudUser(user);
+      cloudUserRef.current = user;
+      if (!user || !user.emailVerified) return;
+      setCloudBusy(true);
+      void loadCloudProgress(user.uid)
+        .then((cloudProg) => {
+          const merged = cloudProg
+            ? mergePlayerProgress(progressRef.current, cloudProg)
+            : progressRef.current;
+          saveProgress(merged);
+          progressRef.current = merged;
+          setProgress(merged);
+          return saveCloudProgress(user.uid, merged);
+        })
+        .catch(() => {
+          notify(langRef.current === 'tr' ? 'Bulut senkronizasyonu başarısız' : 'Cloud sync failed');
+        })
+        .finally(() => {
+          setCloudBusy(false);
+        });
+    });
+    return () => unsub();
+  }, [notify]);
+
+  const handleSignInGoogle = useCallback(async () => {
+    audio.buttonClick();
+    setCloudBusy(true);
+    try {
+      const user = await signInWithGoogle();
+      notify(
+        langRef.current === 'tr'
+          ? `Bulut kaydı bağlandı: ${user.displayName || user.email || 'Google'}`
+          : `Cloud save linked: ${user.displayName || user.email || 'Google'}`
+      );
+    } catch {
+      notify(
+        langRef.current === 'tr'
+          ? 'Google girişi iptal edildi veya başarısız'
+          : 'Google sign-in cancelled or failed'
+      );
+    } finally {
+      setCloudBusy(false);
+    }
+  }, [notify]);
+
+  const handleSignOut = useCallback(async () => {
+    audio.buttonClick();
+    setCloudBusy(true);
+    try {
+      await signOutUser();
+      notify(langRef.current === 'tr' ? 'Bulut hesabından çıkış yapıldı' : 'Signed out of cloud save');
+    } finally {
+      setCloudBusy(false);
+    }
+  }, [notify]);
+
+  const triggerPackBurst = useCallback((pack: BoosterPack) => {
+    audio.packTear();
+    setPackBurst({ uid: nextUid('pburst'), pack });
+    if (packBurstTimerRef.current) window.clearTimeout(packBurstTimerRef.current);
+    packBurstTimerRef.current = window.setTimeout(() => setPackBurst(null), 650);
+  }, []);
+
+  const triggerConsumableFx = useCallback(
+    (defId: string, prevState: RunState, nextState: RunState, message?: string) => {
+      const isNope = message === 'Nope!';
+      const leveled = POKER_HAND_ORDER.filter(
+        (ht) => nextState.handLevels[ht].level > prevState.handLevels[ht].level
+      );
+
+      let statusText = message;
+      if (isNope) {
+        audio.nope();
+        triggerShake();
+        statusText = 'Nope!';
+      } else if (leveled.length > 0) {
+        audio.planetLevelUp();
+        const l = langRef.current;
+        const firstHand = leveled[0];
+        const handName =
+          leveled.length > 1
+            ? l === 'tr'
+              ? 'Tüm Eller'
+              : 'All Hands'
+            : l === 'tr'
+              ? POKER_HAND_NAMES_TR[firstHand]
+              : firstHand;
+        const lvl = nextState.handLevels[firstHand].level;
+        setHandLevelUpNotice({ handName, level: lvl });
+        if (handLevelTimerRef.current) window.clearTimeout(handLevelTimerRef.current);
+        handLevelTimerRef.current = window.setTimeout(() => setHandLevelUpNotice(null), 2200);
+        statusText =
+          leveled.length > 1
+            ? l === 'tr'
+              ? 'TÜM ELLER +1 LV!'
+              : 'ALL HANDS +1 LV!'
+            : `${handName} Lv.${lvl}`;
+      } else {
+        audio.tarotUse();
+      }
+
+      // Highlight cards in hand that were created or modified by this Tarot/Spectral
+      const prevMap = new Map(prevState.hand.map((c) => [c.id, c]));
+      const changedIds = new Set<string>();
+      for (const c of nextState.hand) {
+        const prev = prevMap.get(c.id);
+        if (
+          !prev ||
+          prev.rank !== c.rank ||
+          prev.suit !== c.suit ||
+          prev.enhancement !== c.enhancement ||
+          prev.edition !== c.edition ||
+          prev.seal !== c.seal ||
+          prev.bonusChips !== c.bonusChips
+        ) {
+          changedIds.add(c.id);
+        }
+      }
+      if (changedIds.size > 0) {
+        setModifiedCardIds(changedIds);
+        if (modifiedCardsTimerRef.current) window.clearTimeout(modifiedCardsTimerRef.current);
+        modifiedCardsTimerRef.current = window.setTimeout(() => setModifiedCardIds(new Set()), 900);
+      }
+
+      setConsumableFx({ uid: nextUid('cfx'), defId, statusText, isNope });
+      if (consumableFxTimerRef.current) window.clearTimeout(consumableFxTimerRef.current);
+      consumableFxTimerRef.current = window.setTimeout(() => setConsumableFx(null), 920);
+    },
+    [triggerShake]
+  );
+
+  const recordProgress = useCallback(
+    (ev: ProgressEventPayload) => {
+      const { next, newlyUnlocked } = applyProgressEvent(progressRef.current, ev);
+      progressRef.current = next;
+      setProgress(next);
+      scheduleCloudSave(next);
+      if (newlyUnlocked.length > 0) {
+        const first = newlyUnlocked[0];
+        const name = lang === 'tr' ? first.nameTr : first.name;
+        const extra = newlyUnlocked.length > 1 ? ` (+${newlyUnlocked.length - 1})` : '';
+        notify(`${t.unlockedNew}: ${name}${extra}`);
+      }
+    },
+    [lang, notify, scheduleCloudSave, t.unlockedNew]
+  );
+
+  const handleResetProgress = useCallback(() => {
+    const fresh = createDefaultProgress();
+    saveProgress(fresh);
+    progressRef.current = fresh;
+    setProgress(fresh);
+    scheduleCloudSave(fresh);
+    notify(lang === 'tr' ? 'İlerleme sıfırlandı' : 'Progress reset');
+  }, [lang, notify, scheduleCloudSave]);
 
   useEffect(() => {
     audio.enabled = settings.soundEnabled;
@@ -223,7 +435,9 @@ export default function App() {
     setSelectedJokerUid(null);
     setSelectedConsumableUid(null);
     setCrimsonDisabledUid(null);
-    setRun(createNewRun(deckId, stakeId, seed));
+    const created = createNewRun(deckId, stakeId, seed);
+    setRun(created);
+    recordProgress({ state: created, effectiveHandSize: getEffectiveHandSize(created) });
     setShowNewRun(false);
   };
 
@@ -231,6 +445,7 @@ export default function App() {
     if (!savedRunPreview) return;
     audio.buttonClick();
     setRun(savedRunPreview);
+    recordProgress({ state: savedRunPreview, continuedSavedRun: true });
   };
 
   const playedIdSet = useMemo(
@@ -246,7 +461,8 @@ export default function App() {
 
   const handPreview = useMemo(() => {
     if (!run || selectedHandCards.length === 0) return null;
-    const ev = evaluatePokerHand(selectedHandCards, run.jokers);
+    const activeJokers = run.jokers.filter((j) => !j.debuffed && j.uid !== crimsonDisabledUid);
+    const ev = evaluatePokerHand(selectedHandCards, activeJokers);
     const info = run.handLevels[ev.handType];
     const stats = getHandStats(info);
     let chips = stats.chips;
@@ -261,8 +477,9 @@ export default function App() {
       chips,
       mult,
       scoringIds: ev.scoringCardIds,
+      faceDown: selectedHandCards.some((c) => c.faceDown),
     };
-  }, [run, selectedHandCards]);
+  }, [run, selectedHandCards, crimsonDisabledUid]);
 
   const toggleCardSelection = (cardId: string) => {
     if (isScoring) return;
@@ -314,6 +531,8 @@ export default function App() {
 
   const finishRoundVictory = (stateAfterHand: RunState) => {
     audio.roundWin();
+    setCrimsonDisabledUid(null);
+    setCeruleanLockedId(null);
     const {
       breakdown,
       updatedJokers,
@@ -344,6 +563,7 @@ export default function App() {
       hitTheRoadMult: 0,
       cashOut: breakdown,
       screen: 'CASH_OUT',
+      maxJokersHeld: Math.max(stateAfterHand.maxJokersHeld ?? 0, updatedJokers.length),
       stats: {
         ...stateAfterHand.stats,
         unusedDiscards: (stateAfterHand.stats.unusedDiscards ?? 0) + stateAfterHand.discardsLeft,
@@ -351,6 +571,22 @@ export default function App() {
       },
     };
     setRun(nextRun);
+
+    const isBoss = stateAfterHand.blindIndex === 2;
+    const interestCap = stateAfterHand.vouchers.includes('money_tree')
+      ? 20
+      : stateAfterHand.vouchers.includes('seed_money')
+        ? 10
+        : 5;
+    recordProgress({
+      state: nextRun,
+      roundWonInOneHand: stateAfterHand.handsPlayedThisRound === 1,
+      bossDefeatedInOneHandNoDiscards:
+        isBoss && stateAfterHand.handsPlayedThisRound === 1 && stateAfterHand.discardsUsedThisRound === 0,
+      bossDefeatedWithHighCard: isBoss && stateAfterHand.lastHandTypeThisRound === 'High Card',
+      maxInterestReachedThisRound: breakdown.interestReward >= interestCap,
+      effectiveHandSize: getEffectiveHandSize(nextRun),
+    });
   };
 
   const handlePlayHand = async () => {
@@ -372,8 +608,12 @@ export default function App() {
 
     let disabledUid = crimsonDisabledUid;
     if (isBossEffectActive(run) && run.bossBlindId === 'crimson_heart' && run.jokers.length > 0) {
-      const r = new SeededRNG(run.rngState);
-      disabledUid = r.pick(run.jokers).uid;
+      const r = new SeededRNG(run.rngState + run.handsPlayedThisRound * 37);
+      const candidates =
+        run.jokers.length > 1 && crimsonDisabledUid
+          ? run.jokers.filter((j) => j.uid !== crimsonDisabledUid)
+          : run.jokers;
+      disabledUid = r.pick(candidates.length > 0 ? candidates : run.jokers).uid;
       setCrimsonDisabledUid(disabledUid);
     }
 
@@ -396,11 +636,12 @@ export default function App() {
     setAnimChips(initChips);
     setAnimMult(initMult);
 
-    const stepDelay = Math.max(68, Math.floor(265 / settings.gameSpeed));
+    const stepDelay = Math.max(72, Math.floor(270 / settings.gameSpeed));
 
     for (let i = 0; i < result.steps.length; i++) {
       if (scoringAbortRef.current) return;
       const step = result.steps[i];
+      setTriggerStepNonce((n) => n + 1);
       setAnimChips(step.chipsAfter);
       setAnimMult(step.multAfter);
       if (step.sourceUid) {
@@ -424,16 +665,22 @@ export default function App() {
     }
 
     if (scoringAbortRef.current) return;
-    if (result.totalScore > 0) {
-      setScoreSlam(result.totalScore);
-      audio.scoreSlam();
-      triggerShake();
-    }
-    await new Promise((res) => window.setTimeout(res, Math.floor(stepDelay * 0.95)));
-
     setActiveTriggerUid(null);
     setSecondaryTriggerUid(null);
     setActiveTriggerBadge(null);
+
+    if (result.totalScore > 0) {
+      await new Promise((res) => window.setTimeout(res, Math.max(45, Math.floor(stepDelay * 0.35))));
+      if (scoringAbortRef.current) return;
+      setScoreSlam(result.totalScore);
+      audio.scoreSlam();
+      triggerShake();
+      await new Promise((res) => window.setTimeout(res, Math.max(120, Math.floor(stepDelay * 1.15))));
+    } else {
+      await new Promise((res) => window.setTimeout(res, Math.floor(stepDelay * 0.75)));
+    }
+
+    if (scoringAbortRef.current) return;
     setScoringPlayedCards([]);
     setScoringCardIdSet(new Set());
     setAnimChips(null);
@@ -443,12 +690,13 @@ export default function App() {
 
     const rng = new SeededRNG(run.rngState + 991);
     const removedSet = new Set([...result.shatteredCardIds, ...result.destroyedPlayedCardIds]);
+    const hasPareidolia = result.updatedJokers.some((j) => !j.debuffed && j.defId === 'pareidolia');
     const destroyedFacesCount = played.filter(
-      (c) => removedSet.has(c.id) && c.rank >= 11 && c.rank <= 13
+      (c) => removedSet.has(c.id) && isFaceCard(c, hasPareidolia)
     ).length;
 
     let nextJokers = result.updatedJokers.map((j) =>
-      j.defId === 'canio' && destroyedFacesCount > 0
+      !j.debuffed && j.defId === 'canio' && destroyedFacesCount > 0
         ? { ...j, stateValue: j.stateValue + destroyedFacesCount }
         : j
     );
@@ -463,20 +711,24 @@ export default function App() {
         return updated;
       });
 
-    let bonusDrawnCard: PlayingCard | null = null;
-    if (result.triggeredDna && played.length === 1) {
-      const copy: PlayingCard = { ...played[0], id: nextUid('dna') };
-      nextFullDeck = [...nextFullDeck, copy];
-      bonusDrawnCard = copy;
-      nextJokers = nextJokers.map((j) =>
-        j.defId === 'hologram' ? { ...j, stateValue: Number((j.stateValue + 0.25).toFixed(2)) } : j
-      );
+    const bonusDrawnCards: PlayingCard[] = [];
+    if (result.dnaCopies > 0 && played.length === 1) {
+      for (let d = 0; d < result.dnaCopies; d++) {
+        const copy: PlayingCard = { ...played[0], id: nextUid('dna') };
+        nextFullDeck = [...nextFullDeck, copy];
+        bonusDrawnCards.push(copy);
+        nextJokers = nextJokers.map((j) =>
+          !j.debuffed && j.defId === 'hologram'
+            ? { ...j, stateValue: Number((j.stateValue + 0.25).toFixed(2)) }
+            : j
+        );
+      }
     }
 
     const nextConsumables = [...run.consumables];
-    const totalTarots = (result.triggeredVagabond ? 1 : 0) + result.createTarotsCount;
+    const totalTarots = result.vagabondTarots + result.createTarotsCount;
     for (let i = 0; i < totalTarots; i++) {
-      if (nextConsumables.length < run.maxConsumables) {
+      if (nextConsumables.length < getEffectiveMaxConsumables({ ...run, consumables: nextConsumables })) {
         nextConsumables.push({
           uid: nextUid('tar'),
           defId: rng.pick(TAROT_DEFS).id,
@@ -484,11 +736,12 @@ export default function App() {
         });
       }
     }
+    const normalSpectrals = SPECTRAL_DEFS.filter((s) => s.id !== 'the_soul' && s.id !== 'black_hole');
     for (let i = 0; i < result.createSpectralsCount; i++) {
-      if (nextConsumables.length < run.maxConsumables) {
+      if (nextConsumables.length < getEffectiveMaxConsumables({ ...run, consumables: nextConsumables })) {
         nextConsumables.push({
           uid: nextUid('spec'),
-          defId: rng.pick(SPECTRAL_DEFS).id,
+          defId: rng.pick(normalSpectrals).id,
           edition: 'base',
         });
       }
@@ -515,14 +768,14 @@ export default function App() {
     });
 
     const nextRoundScore = run.roundScore + result.totalScore;
-    const nextMoney = result.oxResetMoney ? 0 : run.money + result.moneyDelta;
+    const nextMoney = (result.oxResetMoney ? 0 : run.money) + result.moneyDelta;
     const nextHandsLeft = run.handsLeft - 1;
 
     const keptPlayed = played
       .filter((c) => !removedSet.has(c.id))
       .map((c) => result.updatedCards.get(c.id) ?? c);
 
-    let nextHand = bonusDrawnCard ? [...held, bonusDrawnCard] : [...held];
+    let nextHand = bonusDrawnCards.length > 0 ? [...held, ...bonusDrawnCards] : [...held];
     let nextDiscard = [...run.discardPile, ...keptPlayed];
 
     const bossActive = isBossEffectActive(run);
@@ -532,6 +785,20 @@ export default function App() {
       nextDiscard = [...nextDiscard, ...nextHand.filter((c) => hookDrop.has(c.id))];
       nextHand = nextHand.filter((c) => !hookDrop.has(c.id));
     }
+
+    const nextHeartsPlayedSet = new Set(run.heartsPlayedIdsThisRound ?? []);
+    for (const c of played) {
+      if (c.enhancement !== 'stone' && (c.suit === 'hearts' || c.enhancement === 'wild')) {
+        nextHeartsPlayedSet.add(c.id);
+      }
+    }
+    const heartsInDeck = nextFullDeck.filter((c) => c.enhancement !== 'stone' && c.suit === 'hearts');
+    const playedAllHeartsInDeckThisRound =
+      heartsInDeck.length > 0 && heartsInDeck.every((c) => nextHeartsPlayedSet.has(c.id));
+    const playedFaceCardsCount = played.filter((c) => isFaceCard(c, hasPareidolia)).length;
+    const playedAllGold5 = played.length === 5 && played.every((c) => c.enhancement === 'gold');
+    const playedFourSevenClubs =
+      played.filter((c) => c.enhancement !== 'stone' && c.rank === 7 && c.suit === 'clubs').length >= 4;
 
     const baseStateForDraw: RunState = {
       ...run,
@@ -547,6 +814,8 @@ export default function App() {
       jokers: nextJokers,
       consumables: nextConsumables,
       handLevels: nextHandLevels,
+      maxJokersHeld: Math.max(run.maxJokersHeld ?? 0, nextJokers.length),
+      heartsPlayedIdsThisRound: Array.from(nextHeartsPlayedSet),
       stats: {
         ...run.stats,
         handsPlayed: run.stats.handsPlayed + 1,
@@ -560,37 +829,53 @@ export default function App() {
       },
     };
 
+    const handProgressPayload: ProgressEventPayload = {
+      handScore: result.totalScore,
+      playedHandType: result.handType,
+      playedCardsCount: played.length,
+      playedFaceCardsCount,
+      playedAllGold5,
+      playedFourSevenClubs,
+      playedAllHeartsInDeckThisRound,
+    };
+
     if (nextRoundScore >= run.targetScore) {
-      finishRoundVictory({
+      const victoryBase: RunState = {
         ...baseStateForDraw,
         hand: nextHand,
         discardPile: nextDiscard,
-      });
+      };
+      recordProgress({ ...handProgressPayload, state: victoryBase });
+      finishRoundVictory(victoryBase);
       return;
     }
 
     if (nextHandsLeft <= 0) {
       // Mr. Bones check: prevents death if scored at least 25% of required chips!
-      const bonesIdx = nextJokers.findIndex((j) => j.defId === 'mr_bones');
+      const bonesIdx = nextJokers.findIndex((j) => !j.debuffed && j.defId === 'mr_bones');
       if (bonesIdx >= 0 && nextRoundScore >= run.targetScore * 0.25) {
         notify('Mr. Bones saved you!');
         const afterBones = nextJokers.filter((_, idx) => idx !== bonesIdx);
-        finishRoundVictory({
+        const bonesBase: RunState = {
           ...baseStateForDraw,
           jokers: afterBones,
           hand: nextHand,
           discardPile: nextDiscard,
-        });
+        };
+        recordProgress({ ...handProgressPayload, state: bonesBase });
+        finishRoundVictory(bonesBase);
         return;
       }
 
       audio.gameOver();
-      setRun({
+      const lostState: RunState = {
         ...baseStateForDraw,
         hand: nextHand,
         discardPile: nextDiscard,
         screen: 'GAME_OVER',
-      });
+      };
+      setRun(lostState);
+      recordProgress({ ...handProgressPayload, state: lostState, runLost: true });
       return;
     }
 
@@ -603,13 +888,15 @@ export default function App() {
     const drawn = drawCardsToHand(run.drawPile, nextHand, drawCount, baseStateForDraw, rng, false);
     audio.cardDeal();
 
-    setRun({
+    const finalPlayState: RunState = {
       ...baseStateForDraw,
       rngState: rng.state,
       drawPile: drawn.drawPile,
       hand: drawn.hand,
       discardPile: nextDiscard,
-    });
+    };
+    setRun(finalPlayState);
+    recordProgress({ ...handProgressPayload, state: finalPlayState });
   };
 
   const handleDiscard = () => {
@@ -621,14 +908,16 @@ export default function App() {
     const discarded = run.hand.filter((c) => dropSet.has(c.id));
     const remaining = run.hand.filter((c) => !dropSet.has(c.id));
 
-    const hasPareidolia = run.jokers.some((j) => j.defId === 'pareidolia');
-    const hasSmeared = run.jokers.some((j) => j.defId === 'smeared_joker');
+    const hasPareidolia = run.jokers.some((j) => !j.debuffed && j.defId === 'pareidolia');
+    const hasSmeared = run.jokers.some((j) => !j.debuffed && j.defId === 'smeared_joker');
 
-    // Burnt Joker: upgrade level of first discarded poker hand each round
+    // Burnt Joker: upgrade level of first discarded poker hand each round (Blueprint/Brainstorm compatible)
     let nextHandLevels = { ...run.handLevels };
-    if (run.discardsUsedThisRound === 0 && run.jokers.some((j) => j.defId === 'burnt_joker')) {
-      const ev = evaluatePokerHand(discarded, run.jokers);
-      const burntCount = run.jokers.filter((j) => j.defId === 'burnt_joker').length;
+    const burntCount = run.jokers.filter(
+      (j, ji) => !j.debuffed && resolveEffectiveJokerDefId(run.jokers, ji) === 'burnt_joker'
+    ).length;
+    if (run.discardsUsedThisRound === 0 && burntCount > 0) {
+      const ev = evaluatePokerHand(discarded, run.jokers.filter((j) => !j.debuffed));
       const cur = nextHandLevels[ev.handType];
       nextHandLevels[ev.handType] = { ...cur, level: cur.level + burntCount };
       notify(`Burnt Joker: ${ev.handType} +${burntCount} Lv!`);
@@ -637,24 +926,29 @@ export default function App() {
     // Trading Card: if first discard of round has only 1 card, destroy it and earn $3
     let tradingDestroyId: string | null = null;
     let moneyAdd = 0;
-    if (run.discardsUsedThisRound === 0 && discarded.length === 1 && run.jokers.some((j) => j.defId === 'trading_card')) {
+    const tradingCount = run.jokers.filter((j) => !j.debuffed && j.defId === 'trading_card').length;
+    if (run.discardsUsedThisRound === 0 && discarded.length === 1 && tradingCount > 0) {
       tradingDestroyId = discarded[0].id;
-      moneyAdd += 3 * run.jokers.filter((j) => j.defId === 'trading_card').length;
+      moneyAdd += 3 * tradingCount;
       audio.coin();
     }
 
-    // Faceless Joker: +$5 if 3 or more face cards discarded at once
+    // Faceless Joker: +$5 if 3 or more face cards discarded at once (Blueprint/Brainstorm compatible)
     const faceDiscardedCount = discarded.filter((c) => isFaceCard(c, hasPareidolia)).length;
     if (faceDiscardedCount >= 3) {
-      const flCount = run.jokers.filter((j) => j.defId === 'faceless_joker').length;
+      const flCount = run.jokers.filter(
+        (j, ji) => !j.debuffed && resolveEffectiveJokerDefId(run.jokers, ji) === 'faceless_joker'
+      ).length;
       if (flCount > 0) {
         moneyAdd += 5 * flCount;
         audio.coin();
       }
     }
 
-    // Mail-In Rebate: +$5 for each discarded card of mailInRank
-    const rebateCount = run.jokers.filter((j) => j.defId === 'mail_in_rebate').length;
+    // Mail-In Rebate: +$5 for each discarded card of mailInRank (Blueprint/Brainstorm compatible)
+    const rebateCount = run.jokers.filter(
+      (j, ji) => !j.debuffed && resolveEffectiveJokerDefId(run.jokers, ji) === 'mail_in_rebate'
+    ).length;
     if (rebateCount > 0) {
       const matches = discarded.filter((c) => c.enhancement !== 'stone' && c.rank === run.mailInRank).length;
       if (matches > 0) {
@@ -664,13 +958,20 @@ export default function App() {
     }
 
     // Hit the Road: +X0.5 Mult per Jack discarded this round
-    const jacksDiscarded = discarded.filter((c) => c.enhancement !== 'stone' && c.rank === 11).length;
+    const hasHitRoad = run.jokers.some((j) => !j.debuffed && j.defId === 'hit_the_road');
+    const jacksDiscarded = hasHitRoad
+      ? discarded.filter((c) => c.enhancement !== 'stone' && c.rank === 11).length
+      : 0;
     const hitRoadAdd = jacksDiscarded * 0.5;
 
     // Purple Seal creates Tarot
     const nextConsumables = [...run.consumables];
     for (const dc of discarded) {
-      if (dc.seal === 'purple' && !dc.debuffed && nextConsumables.length < run.maxConsumables) {
+      if (
+        dc.seal === 'purple' &&
+        !dc.debuffed &&
+        nextConsumables.length < getEffectiveMaxConsumables({ ...run, consumables: nextConsumables })
+      ) {
         nextConsumables.push({
           uid: nextUid('tar'),
           defId: rng.pick(TAROT_DEFS).id,
@@ -680,11 +981,15 @@ export default function App() {
     }
 
     const destroyedFaceByTrading =
-      tradingDestroyId && discarded[0].rank >= 11 && discarded[0].rank <= 13 ? 1 : 0;
+      tradingDestroyId && isFaceCard(discarded[0], hasPareidolia) ? 1 : 0;
 
     // Update Jokers on discard (Green Joker, Yorick, Ramen, Castle, Canio)
     const nextJokers: typeof run.jokers = [];
     for (const j of run.jokers) {
+      if (j.debuffed) {
+        nextJokers.push(j);
+        continue;
+      }
       if (j.defId === 'green_joker') {
         nextJokers.push({ ...j, stateValue: Math.max(0, j.stateValue - 1) });
       } else if (j.defId === 'yorick') {
@@ -706,13 +1011,13 @@ export default function App() {
         const castleMatches = discarded.filter(
           (c) =>
             c.enhancement !== 'stone' &&
-            (c.enhancement === 'wild' ||
+            ((!c.debuffed && c.enhancement === 'wild') ||
               c.suit === run.castleSuit ||
               (hasSmeared &&
-                ((c.suit === 'hearts' || c.suit === 'diamonds') &&
-                (run.castleSuit === 'hearts' || run.castleSuit === 'diamonds') ||
-                (c.suit === 'spades' || c.suit === 'clubs') &&
-                (run.castleSuit === 'spades' || run.castleSuit === 'clubs'))))
+                (((c.suit === 'hearts' || c.suit === 'diamonds') &&
+                  (run.castleSuit === 'hearts' || run.castleSuit === 'diamonds')) ||
+                  ((c.suit === 'spades' || c.suit === 'clubs') &&
+                    (run.castleSuit === 'spades' || run.castleSuit === 'clubs')))))
         ).length;
         nextJokers.push({ ...j, stateValue: j.stateValue + castleMatches * 3 });
       } else if (j.defId === 'canio' && destroyedFaceByTrading > 0) {
@@ -754,12 +1059,29 @@ export default function App() {
         : Math.max(0, effectiveHandSize - remaining.length);
 
     const drawn = drawCardsToHand(run.drawPile, remaining, drawCount, nextStateBase, rng, false);
-    setSelectedCardIds([]);
-    setRun({
+    const finalDiscardState: RunState = {
       ...nextStateBase,
       rngState: rng.state,
       drawPile: drawn.drawPile,
       hand: drawn.hand,
+    };
+    setSelectedCardIds([]);
+    setRun(finalDiscardState);
+
+    const discardedJacksCount = discarded.filter((c) => c.enhancement !== 'stone' && c.rank === 11).length;
+    const discardedEv = evaluatePokerHand(discarded, []);
+    const discardedRoyalFlush =
+      discarded.length === 5 &&
+      discardedEv.handType === 'Straight Flush' &&
+      discarded.every((c) => c.enhancement !== 'stone') &&
+      discarded.some((c) => c.rank === 14) &&
+      discarded.some((c) => c.rank === 13);
+
+    recordProgress({
+      state: finalDiscardState,
+      discardedCardsCount: discarded.length,
+      discardedJacksCount,
+      discardedRoyalFlush,
     });
   };
 
@@ -773,14 +1095,74 @@ export default function App() {
     });
   };
 
+  const triggerHallucinationForPack = (state: RunState, rng: SeededRNG): RunState => {
+    const nextConsumables = [...state.consumables];
+    const oopsCount = state.jokers.filter((j) => !j.debuffed && j.defId === 'oops_all_6s').length;
+    const probMult = Math.pow(2, oopsCount);
+    const hallCount = state.jokers.filter(
+      (j, ji) => !j.debuffed && resolveEffectiveJokerDefId(state.jokers, ji) === 'hallucination'
+    ).length;
+    for (let i = 0; i < hallCount; i++) {
+      if (
+        rng.chance(1 * probMult, 2) &&
+        nextConsumables.length < getEffectiveMaxConsumables({ ...state, consumables: nextConsumables })
+      ) {
+        nextConsumables.push({
+          uid: nextUid('hal'),
+          defId: rng.pick(TAROT_DEFS).id,
+          edition: 'base',
+        });
+      }
+    }
+    return { ...state, consumables: nextConsumables };
+  };
+
+  const openOrQueuePack = (state: RunState, pack: BoosterPack, rng: SeededRNG): RunState => {
+    const withHal = triggerHallucinationForPack(state, rng);
+    if (!withHal.openPack) {
+      const generated = generatePackOptions(pack, withHal, rng);
+      return { ...withHal, openPack: generated.openPack, hand: generated.hand };
+    }
+    return { ...withHal, pendingPacks: [...(withHal.pendingPacks ?? []), pack] };
+  };
+
+  const advancePackQueue = (state: RunState): RunState => {
+    const queue = state.pendingPacks ?? [];
+    if (queue.length > 0) {
+      const [nextPack, ...restPacks] = queue;
+      const rng = new SeededRNG(state.rngState);
+      const withHal = triggerHallucinationForPack(state, rng);
+      const generated = generatePackOptions(nextPack, withHal, rng);
+      return {
+        ...withHal,
+        rngState: rng.state,
+        openPack: generated.openPack,
+        hand: generated.hand,
+        pendingPacks: restPacks,
+      };
+    }
+    return {
+      ...state,
+      openPack: null,
+      hand: state.screen === 'SHOP' ? [] : state.hand,
+    };
+  };
+
   const handleSelectBlind = () => {
     if (!run) return;
     if (run.blindIndex === 2) audio.bossGong();
     else audio.buttonClick();
-    setCrimsonDisabledUid(null);
     setCeruleanLockedId(null);
     setSelectedCardIds([]);
-    setRun(startBlind(run));
+    const started = startBlind(run);
+    if (isBossEffectActive(started) && started.bossBlindId === 'crimson_heart' && started.jokers.length > 0) {
+      const r = new SeededRNG(started.rngState + 7);
+      setCrimsonDisabledUid(r.pick(started.jokers).uid);
+    } else {
+      setCrimsonDisabledUid(null);
+    }
+    setRun(started);
+    recordProgress({ state: started, effectiveHandSize: getEffectiveHandSize(started) });
   };
 
   const handleSkipBlind = () => {
@@ -829,7 +1211,7 @@ export default function App() {
         notify(`${label} +3 Lv!`);
       } else if (tagId === 'top_up_tag') {
         const ownedIds = new Set(next.jokers.map((j) => j.defId));
-        const hasShowman = next.jokers.some((j) => j.defId === 'showman');
+        const hasShowman = next.jokers.some((j) => !j.debuffed && j.defId === 'showman');
         let added = 0;
         for (let k = 0; k < 2; k++) {
           if (next.jokers.length >= getEffectiveMaxJokers(next)) break;
@@ -856,22 +1238,17 @@ export default function App() {
         tagId === 'standard_tag' ||
         tagId === 'buffoon_tag'
       ) {
-        if (tIdx === 0) {
-          const pack: BoosterPack =
-            tagId === 'charm_tag'
-              ? { uid: nextUid('pk'), kind: 'Arcana', size: 'Mega', cost: 0, choices: 5, picks: 2, variant: 1 }
-              : tagId === 'meteor_tag'
-                ? { uid: nextUid('pk'), kind: 'Celestial', size: 'Mega', cost: 0, choices: 5, picks: 2, variant: 1 }
-                : tagId === 'ethereal_tag'
-                  ? { uid: nextUid('pk'), kind: 'Spectral', size: 'Normal', cost: 0, choices: 2, picks: 1, variant: 1 }
-                  : tagId === 'standard_tag'
-                    ? { uid: nextUid('pk'), kind: 'Standard', size: 'Mega', cost: 0, choices: 5, picks: 2, variant: 1 }
-                    : { uid: nextUid('pk'), kind: 'Buffoon', size: 'Mega', cost: 0, choices: 4, picks: 2, variant: 1 };
-          const generated = generatePackOptions(pack, next, rng);
-          next.openPack = generated.openPack;
-          next.hand = generated.hand;
-          audio.packOpen();
-        }
+        const pack: BoosterPack =
+          tagId === 'charm_tag'
+            ? { uid: nextUid('pk'), kind: 'Arcana', size: 'Mega', cost: 0, choices: 5, picks: 2, variant: 1 }
+            : tagId === 'meteor_tag'
+              ? { uid: nextUid('pk'), kind: 'Celestial', size: 'Mega', cost: 0, choices: 5, picks: 2, variant: 1 }
+              : tagId === 'ethereal_tag'
+                ? { uid: nextUid('pk'), kind: 'Spectral', size: 'Normal', cost: 0, choices: 2, picks: 1, variant: 1 }
+                : tagId === 'standard_tag'
+                  ? { uid: nextUid('pk'), kind: 'Standard', size: 'Mega', cost: 0, choices: 5, picks: 2, variant: 1 }
+                  : { uid: nextUid('pk'), kind: 'Buffoon', size: 'Mega', cost: 0, choices: 4, picks: 2, variant: 1 };
+        next = openOrQueuePack(next, pack, rng);
       } else {
         next.activeTags = [...next.activeTags, tagId];
       }
@@ -879,7 +1256,11 @@ export default function App() {
 
     next.rngState = rng.state;
     next.targetScore = getBlindTargetScore(next, next.blindIndex);
+    if (next.openPack && next.openPack.pack.uid !== run.openPack?.pack.uid) {
+      triggerPackBurst(next.openPack.pack);
+    }
     setRun(next);
+    recordProgress({ state: next, effectiveHandSize: getEffectiveHandSize(next) });
   };
 
   const handleRerollBoss = () => {
@@ -888,14 +1269,16 @@ export default function App() {
     audio.coin();
     const rng = new SeededRNG(run.rngState);
     const newBoss = pickBossForAnte(run.ante, rng, run.bossBlindId);
-    setRun({
+    const nextState: RunState = {
       ...run,
       rngState: rng.state,
       money: run.money - 10,
       bossBlindId: newBoss,
       bossRerolledThisAnte: true,
       targetScore: getBlindTargetScore({ ...run, bossBlindId: newBoss }, run.blindIndex),
-    });
+    };
+    setRun(nextState);
+    recordProgress({ state: nextState });
   };
 
   const handleCashOut = () => {
@@ -909,11 +1292,19 @@ export default function App() {
     };
 
     if (run.blindIndex === 2 && run.ante === 8 && !run.endlessMode) {
-      setRun({ ...afterMoney, screen: 'VICTORY' });
+      const victoryState: RunState = { ...afterMoney, screen: 'VICTORY' };
+      setRun(victoryState);
+      recordProgress({
+        state: victoryState,
+        runWon: true,
+        neverMoreThan4Jokers: (victoryState.maxJokersHeld ?? victoryState.jokers.length) <= 4,
+      });
       return;
     }
 
-    setRun(enterShop(afterMoney));
+    const shopState = enterShop(afterMoney);
+    setRun(shopState);
+    recordProgress({ state: shopState });
   };
 
   const handleNextRoundFromShop = () => {
@@ -921,9 +1312,11 @@ export default function App() {
     audio.buttonClick();
     const rng = new SeededRNG(run.rngState);
 
-    // Perkeo: creates Negative copy of 1 random consumable at the end of the shop
+    // Perkeo: creates Negative copy of 1 random consumable at the end of the shop (Blueprint/Brainstorm compatible)
     let nextConsumables = [...run.consumables];
-    const perkeoCount = run.jokers.filter((j) => j.defId === 'perkeo').length;
+    const perkeoCount = run.jokers.filter(
+      (j, ji) => !j.debuffed && resolveEffectiveJokerDefId(run.jokers, ji) === 'perkeo'
+    ).length;
     if (perkeoCount > 0 && nextConsumables.length > 0) {
       for (let i = 0; i < perkeoCount; i++) {
         const picked = rng.pick(nextConsumables);
@@ -942,7 +1335,7 @@ export default function App() {
       const nextBoss = pickBossForAnte(nextAnte, rng);
       const cleanedDeck = run.fullDeck.map((c) => ({ ...c, playedThisAnte: false, debuffed: false }));
 
-      setRun({
+      const nextState: RunState = {
         ...run,
         rngState: rng.state,
         screen: 'BLIND_SELECT',
@@ -955,16 +1348,19 @@ export default function App() {
         bossDisabledThisRound: false,
         skippedBlindsThisAnte: [],
         shopVoucherId: null,
+        anteVoucherSpawned: false,
         consumables: nextConsumables,
         fullDeck: cleanedDeck,
         hand: [],
         drawPile: [],
         discardPile: [],
         targetScore: getAnteBaseChips(nextAnte, run.stakeId, run.deckId),
-      });
+      };
+      setRun(nextState);
+      recordProgress({ state: nextState });
     } else {
       const nextIdx = (run.blindIndex + 1) as 0 | 1 | 2;
-      setRun({
+      const nextState: RunState = {
         ...run,
         rngState: rng.state,
         screen: 'BLIND_SELECT',
@@ -975,7 +1371,9 @@ export default function App() {
         drawPile: [],
         discardPile: [],
         targetScore: getBlindTargetScore(run, nextIdx),
-      });
+      };
+      setRun(nextState);
+      recordProgress({ state: nextState });
     }
   };
 
@@ -989,10 +1387,10 @@ export default function App() {
 
     // Flash Card gains +2 Mult per reroll in the shop
     const nextJokers = run.jokers.map((j) =>
-      j.defId === 'flash_card' ? { ...j, stateValue: j.stateValue + 2 } : j
+      !j.debuffed && j.defId === 'flash_card' ? { ...j, stateValue: j.stateValue + 2 } : j
     );
 
-    setRun({
+    const nextState: RunState = {
       ...run,
       rngState: rng.state,
       money: isFree ? run.money : run.money - run.rerollCost,
@@ -1001,6 +1399,12 @@ export default function App() {
       jokers: nextJokers,
       shopItems: items,
       stats: { ...run.stats, rerollsUsed: run.stats.rerollsUsed + 1 },
+    };
+    setRun(nextState);
+    recordProgress({
+      state: nextState,
+      rerollUsed: true,
+      shopSpentDelta: isFree ? 0 : run.rerollCost,
     });
   };
 
@@ -1014,17 +1418,28 @@ export default function App() {
         return;
       }
       audio.coin();
-      setRun({
+      const nextJokers = [...run.jokers, item.joker];
+      const nextState: RunState = {
         ...run,
         money: run.money - item.cost,
-        jokers: [...run.jokers, item.joker],
+        jokers: nextJokers,
+        maxJokersHeld: Math.max(run.maxJokersHeld ?? 0, nextJokers.length),
         shopItems: run.shopItems.map((s) => (s.uid === item.uid ? { ...s, sold: true } : s)),
         stats: { ...run.stats, jokersBought: run.stats.jokersBought + 1 },
+      };
+      setRun(nextState);
+      recordProgress({
+        state: nextState,
+        shopSpentDelta: item.cost,
+        effectiveHandSize: getEffectiveHandSize(nextState),
       });
       return;
     }
 
     if (item.type === 'consumable' && item.consumable) {
+      const isTarot = TAROT_DEFS.some((td) => td.id === item.consumable!.defId);
+      const isPlanet = PLANET_DEFS.some((pd) => pd.id === item.consumable!.defId);
+
       if (buyAndUse) {
         const res = applyConsumableEffect(run, item.consumable.defId, []);
         if (!res.success) {
@@ -1032,42 +1447,64 @@ export default function App() {
           notify(res.message ?? (lang === 'tr' ? 'Şimdi kullanılamaz' : 'Cannot use right now'));
           return;
         }
-        if (res.message === 'Nope!') audio.nope();
-        else audio.coin();
-        setRun({
+        const nextState: RunState = {
           ...res.nextState,
           money: res.nextState.money - item.cost,
           shopItems: res.nextState.shopItems.map((s) => (s.uid === item.uid ? { ...s, sold: true } : s)),
-        });
+        };
+        setRun(nextState);
+        triggerConsumableFx(item.consumable.defId, run, nextState, res.message);
         if (res.message) notify(res.message);
+        recordProgress({
+          state: nextState,
+          shopSpentDelta: item.cost,
+          tarotBought: isTarot,
+          planetBought: isPlanet,
+          tarotUsed: isTarot,
+          planetUsed: isPlanet,
+          effectiveHandSize: getEffectiveHandSize(nextState),
+        });
         return;
       }
 
-      const negCount = run.consumables.filter((c) => c.edition === 'negative').length;
-      if (run.consumables.length >= run.maxConsumables + negCount) {
+      const slotNeeded = item.consumable.edition === 'negative' ? 0 : 1;
+      if (run.consumables.length + slotNeeded > getEffectiveMaxConsumables(run)) {
         notify(lang === 'tr' ? 'Tüketilebilir yuvası dolu!' : 'Consumable slots full!');
         return;
       }
       audio.coin();
-      setRun({
+      const nextState: RunState = {
         ...run,
         money: run.money - item.cost,
         consumables: [...run.consumables, item.consumable],
         shopItems: run.shopItems.map((s) => (s.uid === item.uid ? { ...s, sold: true } : s)),
+      };
+      setRun(nextState);
+      recordProgress({
+        state: nextState,
+        shopSpentDelta: item.cost,
+        tarotBought: isTarot,
+        planetBought: isPlanet,
       });
       return;
     }
 
     if (item.type === 'playing_card' && item.playingCard) {
       audio.cardSelect(1);
-      setRun({
+      const nextState: RunState = {
         ...run,
         money: run.money - item.cost,
         fullDeck: [...run.fullDeck, item.playingCard],
         jokers: run.jokers.map((j) =>
-          j.defId === 'hologram' ? { ...j, stateValue: Number((j.stateValue + 0.25).toFixed(2)) } : j
+          !j.debuffed && j.defId === 'hologram' ? { ...j, stateValue: Number((j.stateValue + 0.25).toFixed(2)) } : j
         ),
         shopItems: run.shopItems.map((s) => (s.uid === item.uid ? { ...s, sold: true } : s)),
+      };
+      setRun(nextState);
+      recordProgress({
+        state: nextState,
+        shopSpentDelta: item.cost,
+        playingCardBought: true,
       });
     }
   };
@@ -1082,39 +1519,32 @@ export default function App() {
     audio.coin();
     const afterVoucher = applyVoucherEffect({ ...run, money: run.money - vCost, shopVoucherId: null }, v.id);
     setRun(afterVoucher);
+    recordProgress({
+      state: afterVoucher,
+      shopSpentDelta: vCost,
+      voucherRedeemedId: v.id,
+      effectiveHandSize: getEffectiveHandSize(afterVoucher),
+    });
   };
 
   const handleBuyPack = (pack: BoosterPack) => {
     if (!run || run.money - pack.cost < getMinMoney(run)) return;
-    audio.packOpen();
     const rng = new SeededRNG(run.rngState);
     const { openPack, hand } = generatePackOptions(pack, run, rng);
+    const withHal = triggerHallucinationForPack(run, rng);
 
-    // Hallucination: 1 in 2 chance to create a Tarot card when any Booster Pack is opened
-    const nextConsumables = [...run.consumables];
-    const oopsCount = run.jokers.filter((j) => j.defId === 'oops_all_6s').length;
-    const probMult = Math.pow(2, oopsCount);
-    const hallCount = run.jokers.filter((j) => j.defId === 'hallucination').length;
-    for (let i = 0; i < hallCount; i++) {
-      if (rng.chance(1 * probMult, 2) && nextConsumables.length < run.maxConsumables) {
-        nextConsumables.push({
-          uid: nextUid('hal'),
-          defId: rng.pick(TAROT_DEFS).id,
-          edition: 'base',
-        });
-      }
-    }
-
-    setSelectedCardIds([]);
-    setRun({
-      ...run,
+    const nextState: RunState = {
+      ...withHal,
       rngState: rng.state,
       money: run.money - pack.cost,
-      consumables: nextConsumables,
       shopPacks: run.shopPacks.filter((p) => p.uid !== pack.uid),
       openPack,
       hand,
-    });
+    };
+    setSelectedCardIds([]);
+    setRun(nextState);
+    triggerPackBurst(pack);
+    recordProgress({ state: nextState, shopSpentDelta: pack.cost });
   };
 
   const handlePickPackOption = (optionUid: string) => {
@@ -1123,6 +1553,9 @@ export default function App() {
     if (!opt || opt.taken) return;
 
     let nextState = { ...run };
+    let usedTarot = false;
+    let usedPlanet = false;
+
     if (opt.type === 'joker' && opt.joker) {
       const slotNeeded = opt.joker.edition === 'negative' ? 0 : 1;
       if (nextState.jokers.length + slotNeeded > getEffectiveMaxJokers(nextState)) {
@@ -1131,21 +1564,23 @@ export default function App() {
       }
       audio.coin();
       nextState.jokers = [...nextState.jokers, opt.joker];
+      nextState.maxJokersHeld = Math.max(nextState.maxJokersHeld ?? 0, nextState.jokers.length);
     } else if (opt.type === 'playing_card' && opt.playingCard) {
       audio.cardSelect(1);
       nextState.fullDeck = [...nextState.fullDeck, opt.playingCard];
       nextState.jokers = nextState.jokers.map((j) =>
-        j.defId === 'hologram' ? { ...j, stateValue: Number((j.stateValue + 0.25).toFixed(2)) } : j
+        !j.debuffed && j.defId === 'hologram' ? { ...j, stateValue: Number((j.stateValue + 0.25).toFixed(2)) } : j
       );
     } else if (opt.type === 'consumable' && opt.consumable) {
+      usedTarot = TAROT_DEFS.some((td) => td.id === opt.consumable!.defId);
+      usedPlanet = PLANET_DEFS.some((pd) => pd.id === opt.consumable!.defId);
       const res = applyConsumableEffect(nextState, opt.consumable.defId, selectedCardIds);
       if (!res.success) {
         audio.nope();
         notify(res.message ?? t.selectTargetCards);
         return;
       }
-      if (res.message === 'Nope!') audio.nope();
-      else audio.coin();
+      triggerConsumableFx(opt.consumable.defId, nextState, res.nextState, res.message);
       nextState = res.nextState;
       setSelectedCardIds([]);
       if (res.message) notify(res.message);
@@ -1153,8 +1588,11 @@ export default function App() {
 
     const remainingPicks = nextState.openPack!.picksRemaining - 1;
     if (remainingPicks <= 0) {
-      nextState.openPack = null;
-      if (nextState.screen === 'SHOP') nextState.hand = [];
+      const prevPackUid = run.openPack.pack.uid;
+      nextState = advancePackQueue(nextState);
+      if (nextState.openPack && nextState.openPack.pack.uid !== prevPackUid) {
+        triggerPackBurst(nextState.openPack.pack);
+      }
     } else {
       nextState.openPack = {
         ...nextState.openPack!,
@@ -1165,21 +1603,27 @@ export default function App() {
       };
     }
     setRun(nextState);
+    recordProgress({
+      state: nextState,
+      tarotUsed: usedTarot,
+      planetUsed: usedPlanet,
+      effectiveHandSize: getEffectiveHandSize(nextState),
+    });
   };
 
   const handleSkipPack = () => {
     if (!run || !run.openPack) return;
     audio.buttonClick();
+    const prevPackUid = run.openPack.pack.uid;
     const nextJokers = run.jokers.map((j) =>
-      j.defId === 'red_card' ? { ...j, stateValue: j.stateValue + 3 } : j
+      !j.debuffed && j.defId === 'red_card' ? { ...j, stateValue: j.stateValue + 3 } : j
     );
     setSelectedCardIds([]);
-    setRun({
-      ...run,
-      jokers: nextJokers,
-      openPack: null,
-      hand: run.screen === 'SHOP' ? [] : run.hand,
-    });
+    const nextState = advancePackQueue({ ...run, jokers: nextJokers });
+    if (nextState.openPack && nextState.openPack.pack.uid !== prevPackUid) {
+      triggerPackBurst(nextState.openPack.pack);
+    }
+    setRun(nextState);
   };
 
   const handleSellJoker = (uid: string) => {
@@ -1194,11 +1638,13 @@ export default function App() {
     let remaining = run.jokers
       .filter((jk) => jk.uid !== uid)
       .map((jk) =>
-        jk.defId === 'campfire' ? { ...jk, stateValue: Number((jk.stateValue + 0.25).toFixed(2)) } : jk
+        !jk.debuffed && jk.defId === 'campfire'
+          ? { ...jk, stateValue: Number((jk.stateValue + 0.25).toFixed(2)) }
+          : jk
       );
 
     // Invisible Joker: after 2 rounds, sell to duplicate a random Joker (removing Negative)
-    if (j.defId === 'invisible_joker' && j.stateValue >= 2 && remaining.length > 0) {
+    if (!j.debuffed && j.defId === 'invisible_joker' && j.stateValue >= 2 && remaining.length > 0) {
       const target = rng.pick(remaining);
       remaining = [
         ...remaining,
@@ -1213,7 +1659,7 @@ export default function App() {
 
     // Diet Cola: sell to create a free Double Tag
     let nextTags = run.activeTags;
-    if (j.defId === 'diet_cola') {
+    if (!j.debuffed && j.defId === 'diet_cola') {
       nextTags = [...nextTags, 'double_tag'];
       notify('Created Double Tag!');
     }
@@ -1222,9 +1668,13 @@ export default function App() {
     let nextBossDisabled = run.bossDisabledThisRound;
     let nextBossId = run.bossBlindId;
     let nextHand = run.hand;
-    if (j.defId === 'luchador' && run.blindIndex === 2) {
+    let nextTargetScore = run.targetScore;
+    if (!j.debuffed && j.defId === 'luchador' && run.blindIndex === 2) {
       nextBossDisabled = true;
+      setCrimsonDisabledUid(null);
       notify('Boss Blind Disabled!');
+    } else if (uid === crimsonDisabledUid) {
+      setCrimsonDisabledUid(null);
     }
 
     // Verdant Leaf Boss: selling 1 Joker removes debuff from all cards
@@ -1232,14 +1682,17 @@ export default function App() {
       nextBossId = 'verdant_leaf_cleared';
     }
 
-    if (j.defId === 'luchador' || (run.blindIndex === 2 && run.bossBlindId === 'verdant_leaf')) {
-      const hasPareidolia = remaining.some((jk) => jk.defId === 'pareidolia');
-      const tempState = { ...run, bossDisabledThisRound: nextBossDisabled, bossBlindId: nextBossId };
+    if ((!j.debuffed && j.defId === 'luchador') || (run.blindIndex === 2 && run.bossBlindId === 'verdant_leaf')) {
+      const hasPareidolia = remaining.some((jk) => !jk.debuffed && jk.defId === 'pareidolia');
+      const tempState = { ...run, jokers: remaining, bossDisabledThisRound: nextBossDisabled, bossBlindId: nextBossId };
       nextHand = nextHand.map((c) => applyBossDebuffsToCard(c, tempState, hasPareidolia));
+      if (run.blindIndex === 2) {
+        nextTargetScore = getBlindTargetScore(tempState, 2);
+      }
     }
 
     setSelectedJokerUid(null);
-    setRun({
+    const nextState: RunState = {
       ...run,
       rngState: rng.state,
       money: run.money + val,
@@ -1248,6 +1701,13 @@ export default function App() {
       activeTags: nextTags,
       bossDisabledThisRound: nextBossDisabled,
       bossBlindId: nextBossId,
+      targetScore: nextTargetScore,
+    };
+    setRun(nextState);
+    recordProgress({
+      state: nextState,
+      jokerSold: true,
+      effectiveHandSize: getEffectiveHandSize(nextState),
     });
   };
 
@@ -1287,26 +1747,36 @@ export default function App() {
     const item = run.consumables.find((c) => c.uid === uid);
     if (!item) return;
     const def = CONSUMABLE_MAP[item.defId];
-    if (def && (def.targetMin ?? 0) > 0 && run.screen !== 'PLAYING') {
+    const hasActiveHand = run.screen === 'PLAYING' || (run.openPack !== null && run.hand.length > 0);
+    if (def && (def.targetMin ?? 0) > 0 && !hasActiveHand) {
       notify(lang === 'tr' ? 'Tur sırasında elde kart seçerek kullanın' : 'Use during a round with cards in hand');
       return;
     }
 
-    const res = applyConsumableEffect(run, item.defId, selectedCardIds);
+    const stateWithoutUsed: RunState = {
+      ...run,
+      consumables: run.consumables.filter((c) => c.uid !== uid),
+    };
+    const res = applyConsumableEffect(stateWithoutUsed, item.defId, selectedCardIds);
     if (!res.success) {
       audio.nope();
       notify(res.message ?? t.selectTargetCards);
       return;
     }
-    if (res.message === 'Nope!') audio.nope();
-    else audio.packOpen();
+    const isTarot = TAROT_DEFS.some((td) => td.id === item.defId);
+    const isPlanet = PLANET_DEFS.some((pd) => pd.id === item.defId);
+
     setSelectedConsumableUid(null);
     setSelectedCardIds([]);
-    setRun({
-      ...res.nextState,
-      consumables: res.nextState.consumables.filter((c) => c.uid !== uid),
-    });
+    setRun(res.nextState);
+    triggerConsumableFx(item.defId, run, res.nextState, res.message);
     if (res.message) notify(res.message);
+    recordProgress({
+      state: res.nextState,
+      tarotUsed: isTarot,
+      planetUsed: isPlanet,
+      effectiveHandSize: getEffectiveHandSize(res.nextState),
+    });
   };
 
   const handleSellConsumable = (uid: string) => {
@@ -1316,14 +1786,16 @@ export default function App() {
     const sellVal = getConsumableSellValue(item);
     audio.coin();
     setSelectedConsumableUid(null);
-    setRun({
+    const nextState: RunState = {
       ...run,
       money: run.money + sellVal,
       jokers: run.jokers.map((jk) =>
-        jk.defId === 'campfire' ? { ...jk, stateValue: Number((jk.stateValue + 0.25).toFixed(2)) } : jk
+        !jk.debuffed && jk.defId === 'campfire' ? { ...jk, stateValue: Number((jk.stateValue + 0.25).toFixed(2)) } : jk
       ),
       consumables: run.consumables.filter((c) => c.uid !== uid),
-    });
+    };
+    setRun(nextState);
+    recordProgress({ state: nextState, cardSold: true });
   };
 
   useEffect(() => {
@@ -1354,6 +1826,34 @@ export default function App() {
       <div className="relative w-screen h-screen flex flex-col items-center justify-center p-6 overflow-hidden">
         <SwirlBackground mode="title" crtEnabled={settings.crtEnabled} />
 
+        <div className="absolute top-4 left-4 z-20 flex items-center gap-2">
+          {cloudUser ? (
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#1a222b]/90 border-2 border-[#22c55e]/60 balatro-shadow">
+              <span className="w-2 h-2 rounded-full bg-[#22c55e]" />
+              <span className="text-xs font-display font-bold text-slate-100 max-w-[160px] truncate">
+                {cloudUser.displayName || cloudUser.email || t.cloudSynced}
+              </span>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                disabled={cloudBusy}
+                className="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-display font-bold text-slate-200 cursor-pointer"
+              >
+                {t.signOut}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handleSignInGoogle}
+              disabled={cloudBusy}
+              className="px-3.5 py-2 rounded-xl bg-[#1a222b]/95 border-2 border-[#009dff]/70 text-white font-display font-bold text-xs uppercase tracking-wide balatro-btn balatro-shadow cursor-pointer"
+            >
+              {t.signInGoogle}
+            </button>
+          )}
+        </div>
+
         <div className="absolute top-4 right-4 flex items-center gap-1.5 z-20">
           {(['en', 'tr'] as const).map((l) => (
             <button
@@ -1369,18 +1869,18 @@ export default function App() {
           ))}
         </div>
 
-        <div className="flex flex-col items-center gap-7 z-10">
+        <div className="flex flex-col items-center gap-8 z-10">
           <div className="relative flex items-center justify-center">
             <img
               src="/atlas/balatro.png"
               alt="Balatro"
-              className="relative z-10 w-[370px] sm:w-[560px] h-auto pixelated drop-shadow-[0_12px_0_rgba(0,0,0,0.72)] pointer-events-none"
+              className="relative z-10 w-[400px] sm:w-[600px] xl:w-[680px] h-auto pixelated drop-shadow-[0_12px_0_rgba(0,0,0,0.72)] pointer-events-none"
               draggable={false}
             />
 
             {/* Clickable Ace of Spades centered over the Jester pole just like Balatro's Title Screen */}
             <div
-              className={`absolute left-1/2 top-[51%] -translate-x-1/2 -translate-y-1/2 z-20 scale-[0.76] sm:scale-[1.06] transition-transform duration-300 ${
+              className={`absolute left-1/2 top-[51%] -translate-x-1/2 -translate-y-1/2 z-20 scale-[0.82] sm:scale-[1.05] transition-transform duration-300 ${
                 titleAceFlipped ? 'rotate-6' : 'animate-card-idle'
               }`}
             >
@@ -1400,21 +1900,21 @@ export default function App() {
                   setTitleAceFlipped((v) => !v);
                 }}
                 deckBackImage="/decks/red_deck.png"
-                size="md"
+                size="lg"
                 highContrast={settings.highContrastSuits}
                 lang={lang}
               />
             </div>
           </div>
 
-          <div className="balatro-panel rounded-2xl p-3.5 sm:p-4 flex flex-wrap items-center justify-center gap-3">
+          <div className="balatro-panel rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-center gap-3.5">
             <button
               type="button"
               onClick={() => {
                 audio.buttonClick();
                 setShowNewRun(true);
               }}
-              className="px-10 py-3 rounded-xl bg-[#009dff] text-white font-display font-bold text-xl uppercase tracking-wider balatro-btn shadow-[0_5px_0_#005b99] cursor-pointer"
+              className="px-12 py-3.5 rounded-xl bg-[#009dff] text-white font-display font-bold text-2xl uppercase tracking-wider balatro-btn shadow-[0_6px_0_#005b99] cursor-pointer"
             >
               {t.play}
             </button>
@@ -1423,7 +1923,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleContinueSaved}
-                className="px-7 py-3 rounded-xl bg-[#22c55e] text-[#052e16] font-display font-bold text-xl uppercase tracking-wider balatro-btn shadow-[0_5px_0_#15803d] cursor-pointer"
+                className="px-8 py-3.5 rounded-xl bg-[#22c55e] text-[#052e16] font-display font-bold text-2xl uppercase tracking-wider balatro-btn shadow-[0_6px_0_#15803d] cursor-pointer"
               >
                 {t.continueRun}
               </button>
@@ -1435,7 +1935,7 @@ export default function App() {
                 audio.buttonClick();
                 setShowOptions(true);
               }}
-              className="px-6 py-3 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-lg uppercase tracking-wide balatro-btn shadow-[0_5px_0_#995c00] cursor-pointer"
+              className="px-7 py-3.5 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-xl uppercase tracking-wide balatro-btn shadow-[0_6px_0_#995c00] cursor-pointer"
             >
               {t.options}
             </button>
@@ -1446,7 +1946,7 @@ export default function App() {
                 audio.buttonClick();
                 setShowCollection(true);
               }}
-              className="px-6 py-3 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-lg uppercase tracking-wide balatro-btn shadow-[0_5px_0_#a32821] cursor-pointer"
+              className="px-7 py-3.5 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-xl uppercase tracking-wide balatro-btn shadow-[0_6px_0_#a32821] cursor-pointer"
             >
               {t.collection}
             </button>
@@ -1456,15 +1956,27 @@ export default function App() {
         {showNewRun && (
           <NewRunModal
             lang={lang}
+            progress={progress}
             onStart={handleStartNewRun}
             onClose={() => setShowNewRun(false)}
           />
         )}
-        {showCollection && <CollectionModal lang={lang} onClose={() => setShowCollection(false)} />}
+        {showCollection && (
+          <CollectionModal
+            lang={lang}
+            progress={progress}
+            onClose={() => setShowCollection(false)}
+          />
+        )}
         {showOptions && (
           <OptionsModal
             settings={settings}
             onUpdate={setSettings}
+            onResetProgress={handleResetProgress}
+            cloudUser={cloudUser}
+            onSignInGoogle={handleSignInGoogle}
+            onSignOut={handleSignOut}
+            cloudBusy={cloudBusy}
             onClose={() => setShowOptions(false)}
           />
         )}
@@ -1477,7 +1989,7 @@ export default function App() {
   const displayChips = isScoring && animChips !== null ? animChips : handPreview?.chips ?? 0;
   const displayMult = isScoring && animMult !== null ? animMult : handPreview?.mult ?? 0;
   const minMoney = getMinMoney(run);
-  const negConsumables = run.consumables.filter((c) => c.edition === 'negative').length;
+  const maxConsumables = getEffectiveMaxConsumables(run);
 
   return (
     <div className="relative w-screen h-screen flex overflow-hidden">
@@ -1488,10 +2000,12 @@ export default function App() {
         lang={lang}
         previewHand={handPreview?.handType ?? null}
         previewLevel={handPreview?.level ?? 1}
+        previewHidden={!isScoring && Boolean(handPreview?.faceDown)}
         displayChips={displayChips}
         displayMult={displayMult}
         isScoring={isScoring}
         scoreSlam={scoreSlam}
+        handLevelUpNotice={handLevelUpNotice}
         gameSpeed={settings.gameSpeed}
         onCycleSpeed={() => {
           audio.buttonClick();
@@ -1517,27 +2031,27 @@ export default function App() {
             deselectHandCards();
           }
         }}
-        className={`flex-1 h-full flex flex-col justify-between p-4 min-w-0 relative ${screenShake ? 'animate-screen-shake' : ''}`}
+        className={`flex-1 h-full flex flex-col justify-between p-3 xl:p-4 min-w-0 relative ${screenShake ? 'animate-screen-shake' : ''}`}
       >
         {toast && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-[#11161c] border-2 border-[#f5c542] text-white font-display font-bold text-sm balatro-shadow">
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[90] px-5 py-2.5 rounded-xl bg-[#11161c] border-2 border-[#f5c542] text-white font-display font-bold text-base balatro-shadow">
             {toast}
           </div>
         )}
 
         {/* TOP BAR: Authentic Balatro Translucent Joker & Consumable Trays */}
-        <div className="flex items-start justify-between gap-4 relative z-40">
+        <div className="flex items-start justify-between gap-4 relative z-40 shrink-0">
           <div className="flex-1 flex flex-col items-stretch min-w-0">
-            <div className="bg-black/28 rounded-2xl px-3 py-2 min-h-[136px] flex items-center">
+            <div className="bg-black/28 rounded-2xl px-3.5 py-2 min-h-[128px] xl:min-h-[158px] flex items-center">
               <div
                 className={`flex items-center w-full ${
-                  run.jokers.length > 9
-                    ? '-space-x-10'
+                  run.jokers.length > 8
+                    ? '-space-x-12'
                     : run.jokers.length > 6
-                      ? '-space-x-6'
+                      ? '-space-x-8'
                       : run.jokers.length > 5
-                        ? '-space-x-3'
-                        : 'gap-2.5'
+                        ? '-space-x-4'
+                        : 'gap-3'
                 }`}
               >
                 {run.jokers.map((j, jIdx) => (
@@ -1546,6 +2060,7 @@ export default function App() {
                     joker={j}
                     lang={lang}
                     runState={run}
+                    tooltipAlign={jIdx === 0 ? 'left' : 'center'}
                     sellValue={getJokerSellValue(j)}
                     selected={selectedJokerUid === j.uid}
                     onSelect={() =>
@@ -1554,7 +2069,8 @@ export default function App() {
                     onSell={() => handleSellJoker(j.uid)}
                     onMoveLeft={() => handleMoveJoker(j.uid, -1)}
                     onMoveRight={() => handleMoveJoker(j.uid, 1)}
-                    isScoringTrigger={activeTriggerUid === j.uid}
+                    isScoringTrigger={activeTriggerUid === j.uid || secondaryTriggerUid === j.uid}
+                    triggerKey={triggerStepNonce}
                     triggerBadge={
                       activeTriggerBadge?.uid === j.uid
                         ? { label: activeTriggerBadge.label, kind: activeTriggerBadge.kind }
@@ -1583,20 +2099,21 @@ export default function App() {
               </div>
             </div>
             <div className="flex items-center justify-start px-2 mt-1">
-              <span className="text-xs font-mono-num font-bold text-white/85 balatro-text-shadow">
+              <span className="text-sm font-mono-num font-bold text-white/85 balatro-text-shadow">
                 {run.jokers.length}/{maxJokers}
               </span>
             </div>
           </div>
 
           <div className="flex flex-col items-end shrink-0">
-            <div className="bg-black/28 rounded-2xl px-3 py-2 min-h-[136px] min-w-[186px] flex items-center justify-center">
-              <div className={`flex items-center ${run.consumables.length > 3 ? '-space-x-5' : 'gap-2'}`}>
+            <div className="bg-black/28 rounded-2xl px-3.5 py-2 min-h-[128px] xl:min-h-[158px] min-w-[206px] xl:min-w-[240px] flex items-center justify-center">
+              <div className={`flex items-center ${run.consumables.length > 3 ? '-space-x-6' : 'gap-2.5'}`}>
                 {run.consumables.map((c) => (
                   <ConsumableCardView
                     key={c.uid}
                     item={c}
                     lang={lang}
+                    tooltipAlign="right"
                     selected={selectedConsumableUid === c.uid}
                     onSelect={() =>
                       !isScoring &&
@@ -1616,8 +2133,8 @@ export default function App() {
               </div>
             </div>
             <div className="w-full flex items-center justify-end px-2 mt-1">
-              <span className="text-xs font-mono-num font-bold text-white/85 balatro-text-shadow">
-                {run.consumables.length}/{run.maxConsumables + negConsumables}
+              <span className="text-sm font-mono-num font-bold text-white/85 balatro-text-shadow">
+                {run.consumables.length}/{maxConsumables}
               </span>
             </div>
           </div>
@@ -1626,7 +2143,7 @@ export default function App() {
         {/* CENTER WORKSPACE */}
         {!run.openPack && run.screen === 'BLIND_SELECT' && (
           <div className="flex-1 flex items-center justify-center py-2">
-            <div className="w-full max-w-4xl bg-[#222a33]/85 border-4 border-[#3a4754] rounded-2xl p-3.5 balatro-shadow grid grid-cols-3 gap-3.5 items-stretch">
+            <div className="w-full max-w-5xl bg-[#222a33]/85 border-4 border-[#3a4754] rounded-2xl p-4 balatro-shadow grid grid-cols-3 gap-4 items-stretch">
               {([0, 1, 2] as const).map((idx) => {
                 const isCurrent = run.blindIndex === idx;
                 const isSkipped = (run.skippedBlindsThisAnte ?? []).includes(idx);
@@ -1656,7 +2173,7 @@ export default function App() {
                 return (
                   <div
                     key={idx}
-                    className={`rounded-2xl border-4 p-3 flex flex-col justify-between gap-2.5 transition-all ${
+                    className={`rounded-2xl border-4 p-3.5 xl:p-4 flex flex-col justify-between gap-3 transition-all ${
                       isCurrent
                         ? 'bg-[#2c353d] border-[#f59e0b] balatro-shadow'
                         : 'bg-[#181f26]/90 border-[#2b3540] opacity-70'
@@ -1667,12 +2184,12 @@ export default function App() {
                         <button
                           type="button"
                           onClick={handleSelectBlind}
-                          className="w-full mb-2.5 py-2 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-base uppercase tracking-wide balatro-btn shadow-[0_4px_0_#995c00] cursor-pointer"
+                          className="w-full mb-3 py-2.5 xl:py-3 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-lg xl:text-xl uppercase tracking-wide balatro-btn shadow-[0_5px_0_#995c00] cursor-pointer"
                         >
                           {t.select}
                         </button>
                       ) : (
-                        <div className="w-full mb-2.5 py-1.5 rounded-xl bg-[#11161c] text-center font-display font-bold text-xs uppercase text-slate-400">
+                        <div className="w-full mb-3 py-2 rounded-xl bg-[#11161c] text-center font-display font-bold text-sm uppercase text-slate-400">
                           {isSkipped
                             ? lang === 'tr'
                               ? 'Atlandı'
@@ -1688,32 +2205,32 @@ export default function App() {
                       )}
 
                       <div
-                        className="rounded-xl py-1.5 px-3 flex items-center justify-center font-display font-bold text-lg text-white balatro-shadow balatro-text-shadow"
+                        className="rounded-xl py-2 px-3 flex items-center justify-center font-display font-bold text-lg xl:text-xl text-white balatro-shadow balatro-text-shadow"
                         style={{ backgroundColor: headerColor }}
                       >
                         <span className="truncate">{title}</span>
                       </div>
 
-                      <div className="mt-2.5 flex justify-center">
+                      <div className="mt-3 flex justify-center">
                         <BlindChipSprite
                           blindIndex={idx}
                           bossBlindId={run.bossBlindId}
-                          className={`w-14 h-14 object-contain shrink-0 drop-shadow-[0_4px_6px_rgba(0,0,0,0.7)] ${
+                          className={`w-16 h-16 xl:w-20 xl:h-20 object-contain shrink-0 drop-shadow-[0_4px_6px_rgba(0,0,0,0.7)] ${
                             isCurrent ? 'animate-card-idle' : ''
                           }`}
                         />
                       </div>
 
-                      <div className="mt-2.5 bg-[#11161c] rounded-xl p-2.5 text-center shadow-inner">
-                        <div className="text-[11px] text-slate-300 font-display font-bold">
+                      <div className="mt-3 bg-[#11161c] rounded-xl p-3 text-center shadow-inner">
+                        <div className="text-xs text-slate-300 font-display font-bold">
                           {t.scoreAtLeast}
                         </div>
-                        <div className="font-mono-num font-extrabold text-2xl text-[#fe5f55] mt-0.5 balatro-text-shadow">
+                        <div className="font-mono-num font-extrabold text-2xl xl:text-3xl text-[#fe5f55] mt-1 balatro-text-shadow">
                           {formatBalatroNumber(target)}
                         </div>
-                        <div className="text-xs font-mono-num text-[#f5c542] mt-1">
+                        <div className="text-xs xl:text-sm font-mono-num text-[#f5c542] mt-1">
                           {t.reward}:{' '}
-                          {idx === 0 && run.stakeId === 'red'
+                          {idx === 0 && run.stakeId !== 'white'
                             ? '$0'
                             : idx === 0
                               ? '$$$'
@@ -1724,7 +2241,7 @@ export default function App() {
                       </div>
 
                       {boss && (
-                        <p className="mt-2 text-xs text-center text-amber-100 font-medium bg-black/30 rounded-lg p-2">
+                        <p className="mt-2.5 text-xs xl:text-sm text-center text-amber-100 font-medium bg-black/30 rounded-lg p-2.5">
                           {lang === 'tr' ? boss.descriptionTr : boss.description}
                         </p>
                       )}
@@ -1738,18 +2255,18 @@ export default function App() {
                             <button
                               type="button"
                               onClick={handleSkipBlind}
-                              className="px-3 py-2 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-xs uppercase balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer shrink-0 leading-tight"
+                              className="px-4 py-2.5 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-sm uppercase balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer shrink-0 leading-tight"
                             >
                               {lang === 'tr' ? 'Körü\nAtla' : 'Skip Blind'}
                             </button>
                           ) : null}
-                          <div className="flex-1 bg-[#11161c] rounded-xl p-2 flex items-center gap-2 min-w-0 group/tag relative">
-                            <SkipTagSprite tagId={tag.id} className="w-8 h-8 object-contain shrink-0" />
+                          <div className="flex-1 bg-[#11161c] rounded-xl p-2.5 flex items-center gap-2.5 min-w-0 group/tag relative">
+                            <SkipTagSprite tagId={tag.id} className="w-10 h-10 object-contain shrink-0" />
                             <div className="min-w-0 flex-1">
-                              <div className="font-display font-bold text-xs text-amber-300 truncate">
+                              <div className="font-display font-bold text-sm text-amber-300 truncate">
                                 {lang === 'tr' ? tag.nameTr : tag.name}
                               </div>
-                              <p className="text-[10px] text-slate-300 leading-tight line-clamp-2">
+                              <p className="text-xs text-slate-300 leading-tight line-clamp-2">
                                 {lang === 'tr' ? tag.descriptionTr : tag.description}
                               </p>
                             </div>
@@ -1764,7 +2281,7 @@ export default function App() {
                             type="button"
                             onClick={handleRerollBoss}
                             disabled={run.money - 10 < minMoney}
-                            className="w-full py-2 rounded-xl bg-[#fe5f55] disabled:bg-slate-700 text-white font-display font-bold text-xs uppercase balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer"
+                            className="w-full py-2.5 rounded-xl bg-[#fe5f55] disabled:bg-slate-700 text-white font-display font-bold text-sm uppercase balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer"
                           >
                             {t.rerollBoss}
                           </button>
@@ -1796,6 +2313,7 @@ export default function App() {
                       deckBackImage={DECK_MAP[run.deckId]?.image}
                       dimmed={scoringCardIdSet.size > 0 && !scoringCardIdSet.has(c.id)}
                       isScoringTrigger={activeTriggerUid === c.id}
+                      triggerKey={triggerStepNonce}
                       triggerBadge={
                         activeTriggerBadge?.uid === c.id
                           ? { label: activeTriggerBadge.label, kind: activeTriggerBadge.kind }
@@ -1822,10 +2340,10 @@ export default function App() {
                     return (
                       <div
                         key={`${id}_${tidx}`}
-                        className="flex items-center gap-1.5 bg-[#1b2229]/90 border border-[#3f4d5b] rounded-lg px-2 py-1 balatro-shadow"
+                        className="flex items-center gap-1.5 bg-[#1b2229]/90 border border-[#3f4d5b] rounded-lg px-2.5 py-1 balatro-shadow"
                       >
                         <SkipTagSprite tagId={id} className="w-5 h-5 object-contain" />
-                        <span className="font-display font-bold text-[11px] text-amber-200">
+                        <span className="font-display font-bold text-xs xl:text-sm text-amber-200">
                           {lang === 'tr' ? tagDef.nameTr : tagDef.name}
                         </span>
                       </div>
@@ -1836,7 +2354,7 @@ export default function App() {
             </div>
 
             <div className="flex items-end justify-between gap-4">
-              <div className="flex-1 flex flex-col items-center gap-3">
+              <div className="flex-1 flex flex-col items-center gap-2.5">
                 {(() => {
                   const visibleHand = isScoring
                     ? run.hand.filter((c) => !playedIdSet.has(c.id))
@@ -1845,15 +2363,17 @@ export default function App() {
                   const mid = (n - 1) / 2;
                   const spacingClass =
                     n >= 15
-                      ? '-space-x-9'
+                      ? '-space-x-12'
                       : n >= 12
-                        ? '-space-x-6'
+                        ? '-space-x-9'
                         : n >= 9
-                          ? '-space-x-3'
-                          : 'gap-1 sm:gap-1.5';
+                          ? '-space-x-5'
+                          : n >= 7
+                            ? '-space-x-1.5'
+                            : 'gap-2';
                   return (
                     <>
-                      <div className={`flex items-center justify-center ${spacingClass} px-2 pt-4 pb-1 min-h-[136px]`}>
+                      <div className={`flex items-center justify-center ${spacingClass} px-2 pt-4 pb-1 min-h-[146px] xl:min-h-[172px]`}>
                         {visibleHand.map((card, i) => {
                           const norm = i - mid;
                           const fanAngle = n > 1 ? Number((norm * Math.min(2.0, 10 / n)).toFixed(2)) : 0;
@@ -1868,6 +2388,8 @@ export default function App() {
                               highContrast={settings.highContrastSuits}
                               deckBackImage={DECK_MAP[run.deckId]?.image}
                               isScoringTrigger={activeTriggerUid === card.id || secondaryTriggerUid === card.id}
+                              triggerKey={triggerStepNonce}
+                              justModified={modifiedCardIds.has(card.id)}
                               triggerBadge={
                                 activeTriggerBadge?.uid === card.id
                                   ? { label: activeTriggerBadge.label, kind: activeTriggerBadge.kind }
@@ -1897,45 +2419,47 @@ export default function App() {
                           );
                         })}
                       </div>
-                      <div className="text-xs font-mono-num font-bold text-white/85 balatro-text-shadow -mt-1">
+                      <div className="text-sm font-mono-num font-bold text-white/85 balatro-text-shadow -mt-1">
                         {run.hand.length}/{getEffectiveHandSize(run)}
                       </div>
                     </>
                   );
                 })()}
 
-                <div className="flex items-center justify-center gap-3 flex-wrap">
+                <div className="flex items-center justify-center gap-3.5 flex-wrap">
                   <button
                     type="button"
                     onClick={handlePlayHand}
                     disabled={isScoring || selectedHandCards.length === 0 || run.handsLeft <= 0}
-                    className="px-7 py-3 rounded-xl bg-[#009dff] disabled:bg-[#333f4b] disabled:text-slate-400 text-white font-display font-bold text-base uppercase tracking-wide balatro-btn shadow-[0_4px_0_#005b99] cursor-pointer"
+                    className="min-w-[144px] xl:min-w-[174px] px-7 py-3.5 xl:py-4 rounded-xl bg-[#009dff] disabled:bg-[#333f4b] disabled:text-slate-400 text-white font-display font-bold text-lg xl:text-xl uppercase tracking-wide balatro-btn shadow-[0_5px_0_#005b99] cursor-pointer"
                   >
                     {t.playHand}
                   </button>
 
-                  <div className="balatro-panel rounded-xl p-1 flex items-center gap-1">
-                    <span className="text-[11px] font-display font-bold text-slate-200 px-2">
+                  <div className="balatro-panel rounded-xl px-2.5 py-1.5 flex flex-col items-center gap-1">
+                    <span className="text-xs xl:text-sm font-display font-bold text-slate-200 leading-none">
                       {t.sortHand}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => handleSort('rank')}
-                      className={`px-3 py-1.5 rounded-lg font-display font-bold text-xs cursor-pointer ${
-                        run.sortMode === 'rank' ? 'bg-[#f59e0b] text-white balatro-text-shadow' : 'bg-[#1b2229] text-slate-300'
-                      }`}
-                    >
-                      {t.rank}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSort('suit')}
-                      className={`px-3 py-1.5 rounded-lg font-display font-bold text-xs cursor-pointer ${
-                        run.sortMode === 'suit' ? 'bg-[#f59e0b] text-white balatro-text-shadow' : 'bg-[#1b2229] text-slate-300'
-                      }`}
-                    >
-                      {t.suit}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('rank')}
+                        className={`px-3.5 py-1.5 rounded-lg font-display font-bold text-sm cursor-pointer ${
+                          run.sortMode === 'rank' ? 'bg-[#f59e0b] text-white balatro-text-shadow' : 'bg-[#1b2229] text-slate-300'
+                        }`}
+                      >
+                        {t.rank}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSort('suit')}
+                        className={`px-3.5 py-1.5 rounded-lg font-display font-bold text-sm cursor-pointer ${
+                          run.sortMode === 'suit' ? 'bg-[#f59e0b] text-white balatro-text-shadow' : 'bg-[#1b2229] text-slate-300'
+                        }`}
+                      >
+                        {t.suit}
+                      </button>
+                    </div>
                   </div>
 
                   {selectedCardIds.length > (ceruleanLockedId ? 1 : 0) && (
@@ -1943,7 +2467,7 @@ export default function App() {
                       type="button"
                       onClick={deselectHandCards}
                       disabled={isScoring}
-                      className="px-3.5 py-2.5 rounded-xl bg-[#34404d] hover:bg-[#435262] text-slate-100 font-display font-bold text-xs uppercase balatro-btn cursor-pointer"
+                      className="px-4 py-3 xl:py-3.5 rounded-xl bg-[#34404d] hover:bg-[#435262] text-slate-100 font-display font-bold text-sm uppercase balatro-btn cursor-pointer"
                     >
                       {t.deselect}
                     </button>
@@ -1953,7 +2477,7 @@ export default function App() {
                     type="button"
                     onClick={handleDiscard}
                     disabled={isScoring || selectedHandCards.length === 0 || run.discardsLeft <= 0}
-                    className="px-7 py-3 rounded-xl bg-[#fe5f55] disabled:bg-[#333f4b] disabled:text-slate-400 text-white font-display font-bold text-base uppercase tracking-wide balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer"
+                    className="min-w-[144px] xl:min-w-[174px] px-7 py-3.5 xl:py-4 rounded-xl bg-[#fe5f55] disabled:bg-[#333f4b] disabled:text-slate-400 text-white font-display font-bold text-lg xl:text-xl uppercase tracking-wide balatro-btn shadow-[0_5px_0_#a32821] cursor-pointer"
                   >
                     {t.discard}
                   </button>
@@ -1968,16 +2492,16 @@ export default function App() {
                     audio.buttonClick();
                     setShowDeckModal(true);
                   }}
-                  className="relative w-[86px] h-[115px] cursor-pointer group"
+                  className="relative balatro-card-md cursor-pointer group"
                   title={t.deckPreview}
                 >
-                  <div className="absolute inset-0 translate-x-1.5 translate-y-1.5 rounded-lg bg-[#e2e8f0] border border-slate-500/70 opacity-75" />
-                  <div className="absolute inset-0 translate-x-0.5 translate-y-0.5 rounded-lg bg-[#f1f5f9] border border-slate-400/80 opacity-90" />
-                  <div className="relative w-full h-full rounded-lg overflow-hidden drop-shadow-[0_6px_0_rgba(0,0,0,0.45)] group-hover:-translate-y-1 transition-transform">
+                  <div className="absolute inset-0 translate-x-2 translate-y-2 rounded-[inherit] bg-[#e2e8f0] border border-slate-500/70 opacity-75" />
+                  <div className="absolute inset-0 translate-x-1 translate-y-1 rounded-[inherit] bg-[#f1f5f9] border border-slate-400/80 opacity-90" />
+                  <div className="relative w-full h-full rounded-[inherit] overflow-hidden drop-shadow-[0_6px_0_rgba(0,0,0,0.45)] group-hover:-translate-y-1 transition-transform">
                     <DeckSprite deckId={run.deckId} className="w-full h-full object-contain pixelated" />
                   </div>
                 </button>
-                <span className="font-mono-num font-bold text-xs text-white/90 balatro-text-shadow">
+                <span className="font-mono-num font-bold text-sm text-white/90 balatro-text-shadow">
                   {run.drawPile.length}/{run.fullDeck.length}
                 </span>
               </div>
@@ -1987,11 +2511,11 @@ export default function App() {
 
         {!run.openPack && run.screen === 'CASH_OUT' && run.cashOut && (
           <div className="flex-1 flex items-center justify-center">
-            <div className="w-full max-w-md balatro-panel !border-[#f59e0b] rounded-2xl p-5 flex flex-col gap-3.5">
+            <div className="w-full max-w-lg balatro-panel !border-[#f59e0b] rounded-2xl p-6 flex flex-col gap-4">
               <button
                 type="button"
                 onClick={handleCashOut}
-                className="w-full py-3.5 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-2xl uppercase tracking-wide balatro-btn shadow-[0_5px_0_#995c00] cursor-pointer"
+                className="w-full py-4 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-2xl xl:text-3xl uppercase tracking-wide balatro-btn shadow-[0_6px_0_#995c00] cursor-pointer"
               >
                 {t.cashOut}: ${run.cashOut.total}
               </button>
@@ -2083,14 +2607,14 @@ export default function App() {
         )}
 
         {!run.openPack && run.screen === 'SHOP' && (
-          <div className="flex-1 flex items-center justify-center py-2">
-            <div className="w-full max-w-4xl balatro-panel !border-[#fe5f55]/80 rounded-2xl p-4 flex flex-col gap-3.5">
-              <div className="flex flex-col md:flex-row items-stretch gap-3.5">
-                <div className="w-full md:w-44 flex flex-col gap-2.5 justify-center">
+          <div className="flex-1 min-h-0 flex items-center justify-center py-1">
+            <div className="w-full max-w-5xl balatro-panel !border-[#fe5f55]/80 rounded-2xl p-3 xl:p-4 flex flex-col gap-2.5 xl:gap-3.5">
+              <div className="flex flex-col md:flex-row items-stretch gap-3 xl:gap-4">
+                <div className="w-full md:w-44 xl:w-52 flex flex-col gap-2.5 justify-center">
                   <button
                     type="button"
                     onClick={handleNextRoundFromShop}
-                    className="py-4 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-lg uppercase tracking-wide balatro-btn shadow-[0_5px_0_#a32821] cursor-pointer leading-tight"
+                    className="py-4 xl:py-5 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-xl xl:text-2xl uppercase tracking-wide balatro-btn shadow-[0_6px_0_#a32821] cursor-pointer leading-tight"
                   >
                     {t.nextRound}
                   </button>
@@ -2098,47 +2622,57 @@ export default function App() {
                     type="button"
                     onClick={handleRerollShop}
                     disabled={run.freeRerollsLeft === 0 && run.money - run.rerollCost < minMoney}
-                    className="py-3 rounded-xl bg-[#22c55e] disabled:bg-[#333f4b] disabled:text-slate-400 text-[#052e16] font-display font-bold text-base uppercase balatro-btn shadow-[0_5px_0_#15803d] cursor-pointer"
+                    className="py-3 xl:py-3.5 rounded-xl bg-[#22c55e] disabled:bg-[#333f4b] disabled:text-slate-400 text-[#052e16] font-display font-bold text-lg xl:text-xl uppercase balatro-btn shadow-[0_5px_0_#15803d] cursor-pointer"
                   >
                     {t.reroll}{' '}
                     {run.freeRerollsLeft > 0 ? t.free : `$${run.rerollCost}`}
                   </button>
                 </div>
 
-                <div className="flex-1 balatro-well rounded-2xl p-3.5 flex items-center justify-around gap-3 flex-wrap min-h-[196px]">
+                <div className="flex-1 balatro-well rounded-2xl p-2.5 xl:p-3.5 flex items-center justify-around gap-3 flex-wrap min-h-[172px] xl:min-h-[208px]">
                   {run.shopItems.map((item) => {
                     if (item.sold) {
-                      return <div key={item.uid} className="w-[88px] h-[118px]" />;
+                      return <div key={item.uid} className="balatro-card-md opacity-0" />;
                     }
                     const canAfford = run.money - item.cost >= minMoney;
                     return (
-                      <div key={item.uid} className="flex flex-col items-center gap-1.5">
-                        <div className="px-2.5 py-0.5 rounded-md bg-[#11161c] border-2 border-[#f5c542] font-mono-num font-bold text-xs text-[#f5c542] balatro-shadow">
+                      <div key={item.uid} className="flex flex-col items-center gap-1">
+                        <div className="px-3 py-0.5 rounded-md bg-[#11161c] border-2 border-[#f5c542] font-mono-num font-bold text-sm xl:text-base text-[#f5c542] balatro-shadow">
                           {item.cost === 0 ? t.free : `$${item.cost}`}
                         </div>
 
                         {item.type === 'joker' && item.joker && (
-                          <JokerCardView joker={item.joker} lang={lang} runState={run} />
+                          <JokerCardView
+                            joker={item.joker}
+                            lang={lang}
+                            runState={run}
+                            tooltipSide="bottom"
+                          />
                         )}
                         {item.type === 'consumable' && item.consumable && (
-                          <ConsumableCardView item={item.consumable} lang={lang} />
+                          <ConsumableCardView
+                            item={item.consumable}
+                            lang={lang}
+                            tooltipSide="bottom"
+                          />
                         )}
                         {item.type === 'playing_card' && item.playingCard && (
                           <PlayingCardView
                             card={item.playingCard}
                             highContrast={settings.highContrastSuits}
                             lang={lang}
+                            tooltipSide="bottom"
                           />
                         )}
 
-                        <div className="flex items-center gap-1 mt-0.5">
+                        <div className="flex items-center gap-1.5 mt-0.5">
                           <button
                             type="button"
                             onClick={() => handleBuyShopItem(item, false)}
                             disabled={!canAfford}
-                            className={`px-3.5 py-1 rounded-lg font-display font-bold text-xs uppercase balatro-btn cursor-pointer ${
+                            className={`px-4 py-1.5 rounded-lg font-display font-bold text-sm xl:text-base uppercase balatro-btn cursor-pointer leading-none ${
                               canAfford
-                                ? 'bg-[#f59e0b] text-black'
+                                ? 'bg-[#f59e0b] text-black shadow-[0_4px_0_#995c00]'
                                 : 'bg-slate-700 text-slate-400 cursor-not-allowed'
                             }`}
                           >
@@ -2152,9 +2686,9 @@ export default function App() {
                                 type="button"
                                 onClick={() => handleBuyShopItem(item, true)}
                                 disabled={!canAfford}
-                                className={`px-2 py-1 rounded-lg font-display font-bold text-[11px] uppercase balatro-btn cursor-pointer ${
+                                className={`px-3 py-1.5 rounded-lg font-display font-bold text-sm xl:text-base uppercase balatro-btn cursor-pointer leading-none ${
                                   canAfford
-                                    ? 'bg-[#fe5f55] text-white'
+                                    ? 'bg-[#fe5f55] text-white shadow-[0_4px_0_#a32821]'
                                     : 'bg-slate-700 text-slate-400 cursor-not-allowed'
                                 }`}
                               >
@@ -2168,9 +2702,9 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                <div className="balatro-well rounded-2xl p-3.5 flex items-center justify-center gap-4 min-h-[168px] relative overflow-hidden">
-                  <div className="hidden sm:flex items-center justify-center px-2 py-6 rounded-xl bg-[#222b35] border border-amber-400/35 text-[11px] font-display font-bold uppercase tracking-widest text-amber-300 [writing-mode:vertical-rl] rotate-180 select-none">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 xl:gap-4">
+                <div className="balatro-well rounded-2xl p-2.5 xl:p-3.5 flex items-center justify-center gap-4 min-h-[158px] xl:min-h-[190px] relative">
+                  <div className="hidden sm:flex items-center justify-center px-2 py-5 rounded-xl bg-[#222b35] border border-amber-400/35 text-xs xl:text-sm font-display font-bold uppercase tracking-widest text-amber-300 [writing-mode:vertical-rl] rotate-180 select-none">
                     {t.vouchers}
                   </div>
                   <div className="flex flex-col items-center justify-center flex-1">
@@ -2190,14 +2724,14 @@ export default function App() {
                         );
                       })()
                     ) : (
-                      <span className="text-xs text-slate-500 font-display font-bold">
+                      <span className="text-base text-slate-400 font-display font-bold">
                         {lang === 'tr' ? 'TÜKENDİ' : 'REDEEMED'}
                       </span>
                     )}
                   </div>
                 </div>
 
-                <div className="balatro-well rounded-2xl p-3.5 flex items-center justify-center gap-5 min-h-[168px]">
+                <div className="balatro-well rounded-2xl p-2.5 xl:p-3.5 flex items-center justify-center gap-5 xl:gap-7 min-h-[158px] xl:min-h-[190px]">
                   {run.shopPacks.map((pack) => (
                     <BoosterPackView
                       key={pack.uid}
@@ -2208,7 +2742,7 @@ export default function App() {
                     />
                   ))}
                   {run.shopPacks.length === 0 && (
-                    <span className="text-xs text-slate-500 font-display font-bold">
+                    <span className="text-base text-slate-400 font-display font-bold">
                       {lang === 'tr' ? 'PAKET YOK' : 'EMPTY'}
                     </span>
                   )}
@@ -2219,29 +2753,33 @@ export default function App() {
         )}
 
         {run.openPack && (
-          <div className="flex-1 flex flex-col items-center justify-center p-4 gap-4 relative z-20">
+          <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center px-4 py-2 gap-3.5 xl:gap-5 relative z-20">
             <div className="text-center">
-              <h2 className="font-display font-bold text-3xl text-white drop-shadow">
+              <h2 className="font-display font-bold text-3xl xl:text-4xl text-white drop-shadow">
                 {run.openPack.pack.size === 'Normal' ? '' : run.openPack.pack.size + ' '}
                 {run.openPack.pack.kind} Pack
               </h2>
-              <p className="text-sm text-amber-300 font-display font-bold mt-1">
+              <p className="text-sm xl:text-base text-amber-300 font-display font-bold mt-1">
                 {t.chooseUpTo}: {run.openPack.picksRemaining}
               </p>
             </div>
 
-            <div className="bg-[#1a222b]/95 border-4 border-[#3a4654] rounded-2xl p-5 flex items-center justify-center gap-4 flex-wrap balatro-shadow">
-              {run.openPack.options.map((opt) => {
+            <div className="bg-[#1a222b]/95 border-4 border-[#3a4654] rounded-2xl p-4 xl:p-6 flex items-center justify-center gap-4 xl:gap-6 flex-wrap balatro-shadow">
+              {run.openPack.options.map((opt, optIdx) => {
                 if (opt.taken) {
                   return (
                     <div
                       key={opt.uid}
-                      className="w-[88px] h-[118px] rounded-lg border-2 border-dashed border-slate-600 opacity-30"
+                      className="balatro-card-md border-2 border-dashed border-slate-600 opacity-30"
                     />
                   );
                 }
                 return (
-                  <div key={opt.uid} className="flex flex-col items-center gap-2">
+                  <div
+                    key={opt.uid}
+                    style={{ animationDelay: `${optIdx * 85}ms` }}
+                    className="flex flex-col items-center gap-2.5 animate-pack-reveal"
+                  >
                     {opt.type === 'joker' && opt.joker && (
                       <JokerCardView joker={opt.joker} lang={lang} runState={run} />
                     )}
@@ -2258,7 +2796,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => handlePickPackOption(opt.uid)}
-                      className="px-4 py-1.5 rounded-lg bg-[#009dff] text-white font-display font-bold text-xs uppercase balatro-btn cursor-pointer"
+                      className="px-5 py-2 rounded-lg bg-[#009dff] text-white font-display font-bold text-xs xl:text-sm uppercase balatro-btn shadow-[0_4px_0_#005b99] cursor-pointer"
                     >
                       {opt.type === 'consumable' ? t.use : t.select}
                     </button>
@@ -2273,12 +2811,13 @@ export default function App() {
                   <span className="text-xs font-display font-bold text-slate-300 uppercase">
                     {t.selectTargetCards}
                   </span>
-                  <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                  <div className="flex items-center justify-center -space-x-3 sm:-space-x-2 flex-wrap">
                     {run.hand.map((c) => (
                       <PlayingCardView
                         key={c.id}
                         card={c}
                         selected={selectedCardIds.includes(c.id)}
+                        justModified={modifiedCardIds.has(c.id)}
                         onClick={() => toggleCardSelection(c.id)}
                         highContrast={settings.highContrastSuits}
                         lang={lang}
@@ -2291,10 +2830,80 @@ export default function App() {
             <button
               type="button"
               onClick={handleSkipPack}
-              className="px-8 py-2.5 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-base uppercase balatro-btn cursor-pointer"
+              className="px-10 py-3 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-lg xl:text-xl uppercase balatro-btn shadow-[0_5px_0_#a32821] cursor-pointer"
             >
               {t.skipPack}
             </button>
+          </div>
+        )}
+
+        {/* Pack Tear / Burst VFX Overlay */}
+        {packBurst && (
+          <div
+            key={packBurst.uid}
+            className="fixed inset-0 z-[85] pointer-events-none flex items-center justify-center"
+          >
+            <div className="w-40 h-40 rounded-full border-4 border-[#f5c542] animate-ring-shockwave" />
+            <div className="absolute animate-pack-burst flex flex-col items-center">
+              <div className="balatro-card-lg rounded-2xl overflow-hidden border-4 border-[#f5c542] bg-[#1a222b] p-2 drop-shadow-[0_12px_28px_rgba(245,197,66,0.55)]">
+                <BoosterPackView
+                  pack={packBurst.pack}
+                  lang={lang}
+                  onBuy={() => {}}
+                  canAfford={true}
+                  hidePrice
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Consumable Use / Planet Level-Up / Nope VFX Overlay */}
+        {consumableFx && CONSUMABLE_MAP[consumableFx.defId] && (
+          <div
+            key={consumableFx.uid}
+            className="fixed inset-0 z-[86] pointer-events-none flex items-center justify-center"
+          >
+            <div
+              className={`w-36 h-36 rounded-full border-4 animate-ring-shockwave ${
+                consumableFx.isNope
+                  ? 'border-[#fe5f55]'
+                  : CONSUMABLE_MAP[consumableFx.defId].kind === 'planet'
+                    ? 'border-[#38bdf8]'
+                    : CONSUMABLE_MAP[consumableFx.defId].kind === 'spectral'
+                      ? 'border-[#a855f7]'
+                      : 'border-[#f5c542]'
+              }`}
+            />
+            <div className="absolute flex flex-col items-center gap-3 animate-consumable-use">
+              <div
+                className={`balatro-card-md rounded-xl overflow-hidden border-2 bg-[#161c24] ${
+                  consumableFx.isNope
+                    ? 'border-[#fe5f55]'
+                    : CONSUMABLE_MAP[consumableFx.defId].kind === 'planet'
+                      ? 'border-[#38bdf8]'
+                      : 'border-[#f5c542]'
+                } drop-shadow-[0_10px_24px_rgba(0,0,0,0.75)]`}
+              >
+                <ConsumableSpriteImage
+                  def={CONSUMABLE_MAP[consumableFx.defId]}
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              {consumableFx.statusText && (
+                <div
+                  className={`px-4 py-1.5 rounded-xl font-display font-extrabold text-xl uppercase tracking-wide balatro-shadow balatro-text-shadow ${
+                    consumableFx.isNope
+                      ? 'bg-[#fe5f55] text-white'
+                      : CONSUMABLE_MAP[consumableFx.defId].kind === 'planet'
+                        ? 'bg-[#009dff] text-white'
+                        : 'bg-[#a855f7] text-white'
+                  }`}
+                >
+                  {consumableFx.statusText}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </main>
@@ -2316,6 +2925,11 @@ export default function App() {
         <OptionsModal
           settings={settings}
           onUpdate={setSettings}
+          onResetProgress={handleResetProgress}
+          cloudUser={cloudUser}
+          onSignInGoogle={handleSignInGoogle}
+          onSignOut={handleSignOut}
+          cloudBusy={cloudBusy}
           onMainMenu={() => {
             setShowOptions(false);
             setRun(null);
@@ -2327,6 +2941,7 @@ export default function App() {
       {showNewRun && (
         <NewRunModal
           lang={lang}
+          progress={progress}
           onStart={handleStartNewRun}
           onClose={() => setShowNewRun(false)}
         />

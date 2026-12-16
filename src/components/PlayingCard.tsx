@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Enhancement, PlayingCard as PlayingCardType, Rank, Suit } from '../types/game';
 import { handleCardTiltLeave, handleCardTiltMove } from '../utils/tilt';
+import { CardTooltipPortal } from './CardTooltipPortal';
 
 interface PlayingCardProps {
   card: PlayingCardType;
@@ -10,12 +11,16 @@ interface PlayingCardProps {
   highContrast?: boolean;
   size?: 'sm' | 'md' | 'lg';
   isScoringTrigger?: boolean;
+  triggerKey?: string | number;
+  justModified?: boolean;
   triggerBadge?: { label: string; kind: 'chips' | 'mult' | 'xmult' | 'money' | 'shatter' | 'again' | 'balance' } | null;
   dimmed?: boolean;
   deckBackImage?: string;
   fanAngle?: number;
   fanOffsetY?: number;
   lang?: 'en' | 'tr';
+  tooltipSide?: 'top' | 'bottom';
+  tooltipAlign?: 'center' | 'left' | 'right';
   draggable?: boolean;
   onDragStart?: (e: React.DragEvent<HTMLDivElement>) => void;
   onDragOver?: (e: React.DragEvent<HTMLDivElement>) => void;
@@ -102,22 +107,85 @@ const ENHANCEMENT_DESC: Record<
 > = {
   bonus: { enTitle: 'Bonus Card', trTitle: 'Bonus Kart', enDesc: '+30 extra Chips', trDesc: '+30 ekstra Fiş' },
   mult: { enTitle: 'Mult Card', trTitle: 'Çarpan Kart', enDesc: '+4 Mult', trDesc: '+4 Çarpan' },
-  wild: { enTitle: 'Wild Card', trTitle: 'Joker Renk Kartı', enDesc: 'Can be used as any suit', trDesc: 'Her renk sayılır' },
+  wild: { enTitle: 'Wild Card', trTitle: 'Joker Renk Kartı', enDesc: 'Can be used as any suit', trDesc: 'Her renk olarak kullanılabilir' },
   glass: { enTitle: 'Glass Card', trTitle: 'Cam Kart', enDesc: 'X2 Mult · 1 in 4 chance to destroy', trDesc: 'X2 Çarpan · 1/4 kırılma şansı' },
-  steel: { enTitle: 'Steel Card', trTitle: 'Çelik Kart', enDesc: 'X1.5 Mult while held in hand', trDesc: 'Elde tutulurken X1.5 Çarpan' },
+  steel: { enTitle: 'Steel Card', trTitle: 'Çelik Kart', enDesc: 'X1.5 Mult while this card stays in hand', trDesc: 'Bu kart elde kaldığı sürece X1.5 Çarpan' },
   stone: { enTitle: 'Stone Card', trTitle: 'Taş Kart', enDesc: '+50 Chips · No rank or suit', trDesc: '+50 Fiş · Değer ve renk yok' },
-  gold: { enTitle: 'Gold Card', trTitle: 'Altın Kart', enDesc: '$3 if held at end of round', trDesc: 'Tur sonu eldeyse $3 verir' },
-  lucky: { enTitle: 'Lucky Card', trTitle: 'Şanslı Kart', enDesc: '1/5 for +20 Mult · 1/15 for $20', trDesc: '1/5 ile +20 Çarpan · 1/15 ile $20' },
+  gold: { enTitle: 'Gold Card', trTitle: 'Altın Kart', enDesc: '$3 if this card is held in hand at end of round', trDesc: 'Tur sonunda elde kalırsa $3 verir' },
+  lucky: { enTitle: 'Lucky Card', trTitle: 'Şanslı Kart', enDesc: '1 in 5 chance for +20 Mult · 1 in 15 chance for $20', trDesc: '1/5 ile +20 Çarpan · 1/15 ile $20' },
 };
 
 const SEAL_BADGES: Record<
   Exclude<PlayingCardType['seal'], 'none'>,
-  { en: string; tr: string; bg: string }
+  { en: string; tr: string; enDesc: string; trDesc: string; bg: string }
 > = {
-  gold: { en: 'Gold Seal', tr: 'Altın Mühür', bg: '#d97706' },
-  red: { en: 'Red Seal', tr: 'Kırmızı Mühür', bg: '#ef4444' },
-  blue: { en: 'Blue Seal', tr: 'Mavi Mühür', bg: '#0284c7' },
-  purple: { en: 'Purple Seal', tr: 'Mor Mühür', bg: '#9333ea' },
+  gold: {
+    en: 'Gold Seal',
+    tr: 'Altın Mühür',
+    enDesc: 'Earn $3 when this card is played and scores',
+    trDesc: 'Bu kart oynanıp skorlandığında $3 kazan',
+    bg: '#d97706',
+  },
+  red: {
+    en: 'Red Seal',
+    tr: 'Kırmızı Mühür',
+    enDesc: 'Retrigger this card 1 time',
+    trDesc: 'Bu kartı 1 kez tekrar tetikler',
+    bg: '#ef4444',
+  },
+  blue: {
+    en: 'Blue Seal',
+    tr: 'Mavi Mühür',
+    enDesc: 'Creates the Planet card for final played poker hand if held in hand',
+    trDesc: 'Tur sonunda elde kalırsa oynanan son elin Gezegen kartını oluşturur',
+    bg: '#0284c7',
+  },
+  purple: {
+    en: 'Purple Seal',
+    tr: 'Mor Mühür',
+    enDesc: 'Creates a Tarot card when discarded',
+    trDesc: 'Çöpe atıldığında bir Tarot kartı oluşturur',
+    bg: '#9333ea',
+  },
+};
+
+export const EDITION_TOOLTIP_INFO: Record<
+  Exclude<PlayingCardType['edition'], 'base'>,
+  { enTitle: string; trTitle: string; enDesc: string; trDescJoker: string; trDescCon: string; bg: string; border?: string }
+> = {
+  foil: {
+    enTitle: 'Foil',
+    trTitle: 'Parlak (Foil)',
+    enDesc: '+50 Chips',
+    trDescJoker: '+50 Fiş',
+    trDescCon: '+50 Fiş',
+    bg: '#009dff',
+  },
+  holo: {
+    enTitle: 'Holographic',
+    trTitle: 'Holografik',
+    enDesc: '+10 Mult',
+    trDescJoker: '+10 Çarpan',
+    trDescCon: '+10 Çarpan',
+    bg: '#e11d48',
+  },
+  polychrome: {
+    enTitle: 'Polychrome',
+    trTitle: 'Polikrom',
+    enDesc: 'X1.5 Mult',
+    trDescJoker: 'X1.5 Çarpan',
+    trDescCon: 'X1.5 Çarpan',
+    bg: '#9333ea',
+  },
+  negative: {
+    enTitle: 'Negative',
+    trTitle: 'Negatif',
+    enDesc: '+1 Joker slot',
+    trDescJoker: '+1 Joker yuvası',
+    trDescCon: '+1 Tüketilebilir kart yuvası',
+    bg: '#1e293b',
+    border: '#94a3b8',
+  },
 };
 
 export const PlayingCardView: React.FC<PlayingCardProps> = ({
@@ -128,12 +196,16 @@ export const PlayingCardView: React.FC<PlayingCardProps> = ({
   highContrast = false,
   size = 'md',
   isScoringTrigger = false,
+  triggerKey,
+  justModified = false,
   triggerBadge = null,
   dimmed = false,
   deckBackImage,
   fanAngle = 0,
   fanOffsetY = 0,
   lang = 'en',
+  tooltipSide = 'top',
+  tooltipAlign = 'center',
   draggable = false,
   onDragStart,
   onDragOver,
@@ -141,14 +213,16 @@ export const PlayingCardView: React.FC<PlayingCardProps> = ({
   onDragEnd,
 }) => {
   const [backErr, setBackErr] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const anchorRef = useRef<HTMLDivElement>(null);
 
   // Authentic Balatro 71:95 card aspect ratio
   const sizeClasses =
     size === 'sm'
-      ? 'w-[57px] h-[76px] rounded-[6px]'
+      ? 'balatro-card-sm'
       : size === 'lg'
-        ? 'w-[106px] h-[142px] rounded-[9px]'
-        : 'w-[86px] h-[115px] rounded-[8px]';
+        ? 'balatro-card-lg'
+        : 'balatro-card-md';
 
   const rankStr = formatRank(card.rank);
   const baseChipValue = card.enhancement === 'stone' ? 50 : card.rank === 14 ? 11 : card.rank >= 10 ? 10 : card.rank;
@@ -210,10 +284,14 @@ export const PlayingCardView: React.FC<PlayingCardProps> = ({
 
   const enhInfo = card.enhancement !== 'none' ? ENHANCEMENT_DESC[card.enhancement] : null;
   const sealBadge = card.seal !== 'none' ? SEAL_BADGES[card.seal] : null;
+  const edInfo = card.edition !== 'base' ? EDITION_TOOLTIP_INFO[card.edition] : null;
 
   return (
     <div
-      className="relative select-none group animate-card-enter"
+      ref={anchorRef}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="relative select-none group hover:z-[70] animate-card-enter"
       style={fanStyle}
       draggable={draggable}
       onDragStart={onDragStart}
@@ -223,6 +301,7 @@ export const PlayingCardView: React.FC<PlayingCardProps> = ({
     >
       {triggerBadge && (
         <div
+          key={`badge_${triggerKey ?? triggerBadge.label}`}
           className={`absolute -top-8 left-1/2 z-40 px-2.5 py-0.5 rounded-md font-display font-bold text-sm whitespace-nowrap balatro-shadow balatro-text-shadow animate-float-badge ${badgeBg}`}
         >
           {triggerBadge.label}
@@ -230,6 +309,7 @@ export const PlayingCardView: React.FC<PlayingCardProps> = ({
       )}
 
       <button
+        key={isScoringTrigger && triggerKey !== undefined ? `pop_${triggerKey}` : undefined}
         type="button"
         onClick={onClick}
         onMouseMove={handleCardTiltMove}
@@ -244,7 +324,9 @@ export const PlayingCardView: React.FC<PlayingCardProps> = ({
                 ? 'drop-shadow-[0_14px_0_rgba(0,0,0,0.52)] ring-2 ring-[#38bdf8]'
                 : 'drop-shadow-[0_14px_0_rgba(0,0,0,0.52)]'
               : 'drop-shadow-[0_6px_0_rgba(0,0,0,0.45)] hover:-translate-y-2.5'
-        } ${isScoringTrigger ? 'animate-trigger-pop z-30' : ''} ${dimmed ? 'translate-y-2.5 brightness-[0.62]' : ''} ${
+        } ${isScoringTrigger ? 'animate-trigger-pop z-30' : ''} ${
+          justModified ? 'animate-card-modified ring-2 ring-[#f5c542]' : ''
+        } ${dimmed ? 'translate-y-2.5 brightness-[0.62]' : ''} ${
           card.edition === 'negative' ? 'edition-negative' : ''
         }`}
       >
@@ -271,7 +353,6 @@ export const PlayingCardView: React.FC<PlayingCardProps> = ({
             )
           ) : (
             <>
-              {/* Layer 1: Authentic Balatro Card Base / Enhancement sprite */}
               <div
                 className="absolute inset-0 pixelated"
                 style={{
@@ -281,7 +362,6 @@ export const PlayingCardView: React.FC<PlayingCardProps> = ({
                 }}
               />
 
-              {/* Layer 2: Authentic Balatro 8BitDeck Rank & Suit sprite (Stone cards omit rank/suit) */}
               {card.enhancement !== 'stone' && (
                 <div
                   className="absolute inset-0 pixelated pointer-events-none"
@@ -293,7 +373,6 @@ export const PlayingCardView: React.FC<PlayingCardProps> = ({
                 />
               )}
 
-              {/* Layer 3: Authentic Balatro Wax Seal sprite directly from Enhancers.png */}
               {sealCoords && (
                 <div
                   className="absolute inset-0 pixelated pointer-events-none z-10"
@@ -307,32 +386,28 @@ export const PlayingCardView: React.FC<PlayingCardProps> = ({
             </>
           )}
 
-          {/* Edition shimmer overlay */}
           {editionOverlay && (
             <div className={`absolute inset-0 rounded-[inherit] pointer-events-none ${editionOverlay}`} />
           )}
 
-          {/* Hiker extra bonus chips badge */}
           {card.bonusChips > 0 && !card.faceDown && size !== 'sm' && (
-            <div className="absolute bottom-1 left-1 px-1 py-0.2 rounded bg-[#009dff]/90 text-[9px] font-mono-num font-bold text-white tracking-tight z-10 shadow">
+            <div className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-[#009dff]/90 text-xs font-mono-num font-bold text-white tracking-tight z-10 shadow">
               +{card.bonusChips}
             </div>
           )}
 
-          {/* Debuffed X */}
           {card.debuffed && !card.faceDown && (
             <div className="absolute inset-0 rounded-[inherit] bg-black/50 flex items-center justify-center pointer-events-none z-20">
-              <svg viewBox="0 0 40 40" className="w-11 h-11 text-[#ef4444] drop-shadow">
+              <svg viewBox="0 0 40 40" className="w-14 h-14 text-[#ef4444] drop-shadow">
                 <path d="M8 8 L32 32 M32 8 L8 32" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
               </svg>
             </div>
           )}
         </div>
 
-        {/* Cerulean Bell locked indicator */}
         {lockedSelected && (
           <div
-            className="absolute top-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[#0284c7] text-white text-[8px] font-display font-bold uppercase tracking-wider shadow z-20"
+            className="absolute top-1 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[#0284c7] text-white text-xs font-display font-bold uppercase tracking-wider shadow z-20"
             title="Cerulean Bell"
           >
             LOCK
@@ -340,49 +415,106 @@ export const PlayingCardView: React.FC<PlayingCardProps> = ({
         )}
       </button>
 
-      {/* Authentic Balatro Card Hover Tooltip (slate frame + white inner box + modifier pills) */}
+      {/* Authentic Balatro Card Hover Tooltip (viewport-safe, side-by-side multi-modifier layout) */}
       {!card.faceDown && size !== 'sm' && (
-        <div className="hidden group-hover:block absolute left-1/2 -translate-x-1/2 bottom-full mb-3 z-50 w-48 bg-[#343f4b] border-2 border-[#7b8b9c] rounded-xl p-1.5 balatro-shadow pointer-events-none text-center">
-          <div className="font-display font-bold text-sm text-white balatro-text-shadow pb-1">
-            {card.enhancement === 'stone'
-              ? lang === 'tr'
-                ? 'Taş Kart'
-                : 'Stone Card'
-              : `${rankStr} of ${suitDisplayName}`}
-          </div>
-          <div className="bg-[#f8fafc] text-[#334155] rounded-lg px-2 py-1.5 shadow-inner flex flex-col gap-0.5">
-            <div className="text-xs font-mono-num font-bold text-[#009dff]">
-              +{totalCardChips} <span className="text-[#475569] font-normal">{lang === 'tr' ? 'fiş' : 'chips'}</span>
+        <CardTooltipPortal
+          anchorRef={anchorRef}
+          visible={hovered}
+          preferredSide={tooltipSide}
+          preferredAlign={tooltipAlign}
+        >
+          <div className="flex items-start gap-2 max-w-[calc(100vw-24px)]">
+            <div className="w-56 xl:w-64 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center shrink-0">
+              <div className="font-display font-bold text-lg xl:text-xl text-white balatro-text-shadow pb-1.5 leading-tight">
+                {card.enhancement === 'stone'
+                  ? lang === 'tr'
+                    ? 'Taş Kart'
+                    : 'Stone Card'
+                  : lang === 'tr'
+                    ? `${suitDisplayName} ${rankStr}`
+                    : `${rankStr} of ${suitDisplayName}`}
+              </div>
+
+              <div className="bg-[#f8fafc] text-[#28323d] rounded-xl px-2.5 py-1.5 shadow-inner border border-[#cbd5e1] flex flex-col gap-1">
+                <div className="text-sm xl:text-base font-mono-num font-bold text-[#009dff]">
+                  +{totalCardChips}{' '}
+                  <span className="text-[#334155] font-display font-normal">
+                    {lang === 'tr' ? 'fiş' : 'chips'}
+                  </span>
+                  {card.bonusChips > 0 && (
+                    <span className="ml-1 text-xs font-mono-num text-[#0284c7]">
+                      (+{card.bonusChips})
+                    </span>
+                  )}
+                </div>
+                {enhInfo && (
+                  <div className="text-xs xl:text-sm font-semibold text-[#28323d] leading-snug">
+                    {lang === 'tr' ? enhInfo.trDesc : enhInfo.enDesc}
+                  </div>
+                )}
+                {card.debuffed && (
+                  <div className="text-xs font-bold text-[#fe5f55]">
+                    {lang === 'tr' ? 'Etkisiz (Boss)' : 'Debuffed'}
+                  </div>
+                )}
+              </div>
+
+              {(enhInfo || edInfo || sealBadge) && (
+                <div className="flex items-center justify-center flex-wrap gap-1 pt-1.5">
+                  {enhInfo && (
+                    <span className="px-2 py-0.5 rounded-md bg-[#6366f1] text-white font-display font-bold text-xs shadow">
+                      {lang === 'tr' ? enhInfo.trTitle : enhInfo.enTitle}
+                    </span>
+                  )}
+                  {edInfo && (
+                    <span
+                      className="px-2 py-0.5 rounded-md text-white font-display font-bold text-xs uppercase shadow"
+                      style={{ backgroundColor: edInfo.bg }}
+                    >
+                      {lang === 'tr' ? edInfo.trTitle : edInfo.enTitle}
+                    </span>
+                  )}
+                  {sealBadge && (
+                    <span
+                      className="px-2 py-0.5 rounded-md text-white font-display font-bold text-xs shadow"
+                      style={{ backgroundColor: sealBadge.bg }}
+                    >
+                      {lang === 'tr' ? sealBadge.tr : sealBadge.en}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
-            {enhInfo && (
-              <div className="text-[11px] font-semibold text-[#334155] leading-tight">
-                {lang === 'tr' ? enhInfo.trDesc : enhInfo.enDesc}
+
+            {(edInfo || sealBadge) && (
+              <div className="flex flex-col gap-1.5 w-44 xl:w-52 shrink-0">
+                {edInfo && (
+                  <div className="bg-[#323d48] border-2 border-[#8293a6] rounded-xl p-1.5 balatro-shadow text-center">
+                    <div className="font-display font-bold text-sm text-white balatro-text-shadow pb-1 leading-none">
+                      {lang === 'tr' ? edInfo.trTitle : edInfo.enTitle}
+                    </div>
+                    <div className="bg-[#f8fafc] rounded-lg px-2 py-1 text-xs xl:text-sm font-bold leading-snug">
+                      <span className={card.edition === 'foil' ? 'text-[#009dff]' : 'text-[#fe5f55]'}>
+                        {lang === 'tr' ? edInfo.trDescJoker : edInfo.enDesc}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {sealBadge && (
+                  <div className="bg-[#323d48] border-2 border-[#8293a6] rounded-xl p-1.5 balatro-shadow text-center">
+                    <div className="font-display font-bold text-sm text-white balatro-text-shadow pb-1 leading-none">
+                      {lang === 'tr' ? sealBadge.tr : sealBadge.en}
+                    </div>
+                    <div className="bg-[#f8fafc] text-[#28323d] rounded-lg px-2 py-1 text-xs xl:text-sm leading-snug">
+                      {lang === 'tr' ? sealBadge.trDesc : sealBadge.enDesc}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
-          {(enhInfo || card.edition !== 'base' || sealBadge) && (
-            <div className="flex items-center justify-center flex-wrap gap-1 pt-1.5">
-              {enhInfo && (
-                <span className="px-2 py-0.5 rounded-md bg-[#6366f1] text-white font-display font-bold text-[10px] shadow">
-                  {lang === 'tr' ? enhInfo.trTitle : enhInfo.enTitle}
-                </span>
-              )}
-              {card.edition !== 'base' && (
-                <span className="px-2 py-0.5 rounded-md bg-[#0ea5e9] text-white font-display font-bold text-[10px] uppercase shadow">
-                  {card.edition}
-                </span>
-              )}
-              {sealBadge && (
-                <span
-                  className="px-2 py-0.5 rounded-md text-white font-display font-bold text-[10px] shadow"
-                  style={{ backgroundColor: sealBadge.bg }}
-                >
-                  {lang === 'tr' ? sealBadge.tr : sealBadge.en}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
+        </CardTooltipPortal>
       )}
     </div>
   );

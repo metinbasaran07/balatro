@@ -6,10 +6,12 @@ import {
   BOSS_BLIND_MAP,
   DECK_DEFS,
   SKIP_TAG_DEFS,
+  SKIP_TAG_MAP,
   STAKE_DEFS,
   VOUCHER_DEFS,
   VOUCHER_MAP,
 } from '../data/vouchers_blinds_decks';
+import { getBlindTargetScore } from '../engine/gameLogic';
 import { POKER_HAND_NAMES_TR, UI_TEXT } from '../engine/i18n';
 import { POKER_HAND_ORDER, getHandStats } from '../engine/poker';
 import { GameSettings, Rank, RunState, Suit } from '../types/game';
@@ -21,116 +23,315 @@ import {
 import { SuitIcon, formatRank, getSuitColor } from './PlayingCard';
 import { BlindChipSprite, DeckSprite, SkipTagSprite, StakeChipSprite } from './WikiSprite';
 import { formatBalatroNumber } from '../utils/format';
+import {
+  DECK_UNLOCK_TASKS,
+  JOKER_UNLOCK_TASKS,
+  PlayerProgress,
+  STAKE_UNLOCK_TASKS,
+  VOUCHER_UNLOCK_TASKS,
+  getTotalCollectionCount,
+  getTotalDiscoveredCount,
+  isDeckUnlocked,
+  isJokerUnlocked,
+  isStakeUnlocked,
+  isVoucherUnlocked,
+} from '../engine/progression';
 
-/* 1. NEW RUN MODAL */
+/* 1. NEW RUN MODAL (Authentic Balatro Deck & Stake Showcase + Seeded Toggle) */
 export const NewRunModal: React.FC<{
   lang: 'en' | 'tr';
+  progress: PlayerProgress;
   onStart: (deckId: string, stakeId: string, seed: string) => void;
   onClose: () => void;
-}> = ({ lang, onStart, onClose }) => {
+}> = ({ lang, progress, onStart, onClose }) => {
   const t = UI_TEXT[lang];
-  const [deckId, setDeckId] = useState('red');
-  const [stakeId, setStakeId] = useState('white');
+  const [deckIdx, setDeckIdx] = useState(0);
+  const [stakeIdx, setStakeIdx] = useState(0);
+  const [seededMode, setSeededMode] = useState(false);
   const [seed, setSeed] = useState('');
 
-  const selectedDeck = DECK_DEFS.find((d) => d.id === deckId)!;
-  const selectedStake = STAKE_DEFS.find((s) => s.id === stakeId)!;
+  const selectedDeck = DECK_DEFS[deckIdx] ?? DECK_DEFS[0];
+  const selectedStake = STAKE_DEFS[stakeIdx] ?? STAKE_DEFS[0];
+  const deckUnlocked = isDeckUnlocked(selectedDeck.id, progress);
+  const stakeUnlocked = isStakeUnlocked(selectedStake.id, progress);
+  const canStart = deckUnlocked && stakeUnlocked;
+  const deckTask = DECK_UNLOCK_TASKS[selectedDeck.id];
+  const stakeTask = STAKE_UNLOCK_TASKS[selectedStake.id];
+  const deckProg = deckTask?.progress?.(progress);
+
+  const stepDeck = (delta: -1 | 1) => {
+    setDeckIdx((prev) => (prev + delta + DECK_DEFS.length) % DECK_DEFS.length);
+  };
+
+  const stepStake = (delta: -1 | 1) => {
+    setStakeIdx((prev) => (prev + delta + STAKE_DEFS.length) % STAKE_DEFS.length);
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-4xl bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-6 balatro-shadow flex flex-col gap-5 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display font-bold text-2xl text-white">{t.newRun}</h2>
+      <div className="w-full max-w-3xl balatro-panel rounded-2xl p-5 sm:p-6 flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
+        <div className="flex items-center justify-between border-b border-[#4e5e6e]/60 pb-3">
+          <h2 className="font-display font-bold text-3xl text-white balatro-text-shadow tracking-wide">
+            {t.newRun}
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 rounded-lg bg-slate-700 text-slate-200 font-display font-bold text-sm balatro-btn cursor-pointer"
+            className="px-4 py-1.5 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-base balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer"
           >
             {t.back}
           </button>
         </div>
 
-        {/* Deck Selector */}
-        <div>
-          <h3 className="text-xs font-display font-bold uppercase tracking-wider text-slate-400 mb-2">
-            {t.selectDeck} ({DECK_DEFS.length})
-          </h3>
-          <div className="grid grid-cols-5 sm:grid-cols-8 gap-2">
-            {DECK_DEFS.map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() => setDeckId(d.id)}
-                className={`group relative h-24 rounded-xl border-2 p-1 flex flex-col items-center justify-center overflow-hidden bg-[#10151c] transition-transform cursor-pointer balatro-shadow ${
-                  deckId === d.id ? 'border-[#f5c542] -translate-y-1 ring-2 ring-[#f5c542]' : 'border-white/25 opacity-80 hover:opacity-100'
-                }`}
-                title={lang === 'tr' ? d.nameTr : d.name}
-              >
-                <DeckSprite deckId={d.id} className="w-full h-full object-contain" />
-                <span className="absolute bottom-0.5 inset-x-0.5 rounded bg-black/75 text-[9px] font-display font-bold text-white truncate px-1">
-                  {lang === 'tr' ? d.nameTr.replace(' Destesi', '').replace(' Deste', '') : d.name.replace(' Deck', '')}
-                </span>
-              </button>
-            ))}
+        {/* Deck Carousel Showcase */}
+        <div className="balatro-well rounded-2xl p-4 flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-display font-bold uppercase tracking-wider text-slate-300">
+              {t.selectDeck}
+            </span>
+            <span className="text-sm font-mono-num font-bold text-[#f5c542]">
+              {progress.unlockedDecks.length}/{DECK_DEFS.length}
+            </span>
           </div>
-          <div className="mt-2.5 bg-[#10151c] rounded-xl p-3 border border-slate-700 flex items-center gap-4">
-            <div className="w-12 h-16 shrink-0">
-              <DeckSprite deckId={selectedDeck.id} className="w-full h-full object-contain" />
-            </div>
-            <div>
-              <div className="font-display font-bold text-base text-white">
-                {lang === 'tr' ? selectedDeck.nameTr : selectedDeck.name}
+
+          <div className="flex items-center gap-3 sm:gap-4">
+            <button
+              type="button"
+              onClick={() => stepDeck(-1)}
+              className="w-11 h-24 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-2xl balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer shrink-0 flex items-center justify-center"
+              aria-label="Previous Deck"
+            >
+              ◀
+            </button>
+
+            <div className="flex-1 bg-[#11161c] rounded-xl p-3.5 border-2 border-[#33404d] flex flex-col sm:flex-row items-center gap-4 min-w-0">
+              <div className="relative w-24 h-32 shrink-0 flex items-center justify-center">
+                <div className="absolute inset-0 translate-x-1.5 translate-y-1.5 rounded-lg bg-slate-300/25 border border-slate-500/40" />
+                <div className="relative w-full h-full rounded-lg overflow-hidden drop-shadow-[0_6px_0_rgba(0,0,0,0.6)]">
+                  <DeckSprite
+                    deckId={selectedDeck.id}
+                    className={`w-full h-full object-contain ${!deckUnlocked ? 'grayscale brightness-50' : ''}`}
+                  />
+                </div>
+                {!deckUnlocked && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/45 rounded-lg">
+                    <span className="px-2.5 py-1 rounded-lg bg-black/85 border border-slate-500 text-base font-display font-bold text-amber-300">
+                      🔒
+                    </span>
+                  </div>
+                )}
               </div>
-              <div className="text-sm text-slate-300">
-                {lang === 'tr' ? selectedDeck.descriptionTr : selectedDeck.description}
+
+              <div className="flex-1 min-w-0 text-center sm:text-left">
+                <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
+                  <h3 className="font-display font-bold text-2xl text-white balatro-text-shadow">
+                    {lang === 'tr' ? selectedDeck.nameTr : selectedDeck.name}
+                  </h3>
+                  {!deckUnlocked && (
+                    <span className="px-2.5 py-0.5 rounded-md bg-[#fe5f55] text-white font-display font-bold text-xs uppercase">
+                      {t.locked}
+                    </span>
+                  )}
+                </div>
+
+                {deckUnlocked ? (
+                  <p className="mt-1.5 text-base text-slate-200 leading-snug bg-[#1b2229] rounded-lg px-3 py-2 border border-slate-700/80">
+                    {lang === 'tr' ? selectedDeck.descriptionTr : selectedDeck.description}
+                  </p>
+                ) : (
+                  <div className="mt-1.5 bg-[#1b2229] rounded-lg px-3 py-2 border border-amber-500/35">
+                    <p className="text-sm text-amber-300 leading-snug">
+                      {deckTask ? (lang === 'tr' ? deckTask.tr : deckTask.en) : t.locked}
+                    </p>
+                    {deckProg && (
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <div className="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-[#f5c542]"
+                            style={{ width: `${Math.min(100, (deckProg.current / deckProg.target) * 100)}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-mono-num font-bold text-white">
+                          {deckProg.current}/{deckProg.target}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={() => stepDeck(1)}
+              className="w-11 h-24 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-2xl balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer shrink-0 flex items-center justify-center"
+              aria-label="Next Deck"
+            >
+              ▶
+            </button>
+          </div>
+
+          {/* Quick-jump deck thumbnail strip */}
+          <div className="flex items-center justify-center gap-1.5 flex-wrap pt-1">
+            {DECK_DEFS.map((d, idx) => {
+              const unlocked = isDeckUnlocked(d.id, progress);
+              const active = idx === deckIdx;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => setDeckIdx(idx)}
+                  title={lang === 'tr' ? d.nameTr : d.name}
+                  className={`relative w-9 h-12 rounded-md border-2 overflow-hidden transition-transform cursor-pointer ${
+                    active
+                      ? 'border-[#f5c542] -translate-y-1 ring-2 ring-[#f5c542]/70 scale-110 z-10'
+                      : unlocked
+                        ? 'border-white/25 opacity-80 hover:opacity-100'
+                        : 'border-slate-700 opacity-45 hover:opacity-75'
+                  }`}
+                >
+                  <DeckSprite
+                    deckId={d.id}
+                    className={`w-full h-full object-contain ${!unlocked ? 'grayscale brightness-50' : ''}`}
+                  />
+                  {!unlocked && (
+                    <span className="absolute inset-0 flex items-center justify-center text-[10px] bg-black/35">
+                      🔒
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Stake Selector */}
-        <div>
-          <h3 className="text-xs font-display font-bold uppercase tracking-wider text-slate-400 mb-2">
-            {t.selectStake}
-          </h3>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {STAKE_DEFS.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => setStakeId(s.id)}
-                className={`rounded-xl border-2 p-2 flex items-center gap-2.5 bg-[#10151c] cursor-pointer transition-all ${
-                  stakeId === s.id ? 'border-[#f5c542] ring-1 ring-[#f5c542]' : 'border-slate-700 hover:border-slate-500'
-                }`}
-              >
-                <StakeChipSprite stakeId={s.id} className="w-7 h-7 object-contain shrink-0" />
-                <span className="font-display font-bold text-xs text-white text-left">
-                  {lang === 'tr' ? s.nameTr : s.name}
-                </span>
-              </button>
-            ))}
+        {/* Stake Carousel Selector */}
+        <div className="balatro-well rounded-2xl p-4 flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-display font-bold uppercase tracking-wider text-slate-300">
+              {t.selectStake}
+            </span>
+            <span className="text-sm font-mono-num font-bold text-[#f5c542]">
+              {progress.unlockedStakes.length}/{STAKE_DEFS.length}
+            </span>
           </div>
-          <p className="mt-1.5 text-xs text-slate-300 px-1">
-            {lang === 'tr' ? selectedStake.descriptionTr : selectedStake.description}
-          </p>
+
+          <div className="flex items-center gap-3 sm:gap-4">
+            <button
+              type="button"
+              onClick={() => stepStake(-1)}
+              className="w-11 h-16 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-2xl balatro-btn shadow-[0_4px_0_#995c00] cursor-pointer shrink-0 flex items-center justify-center"
+              aria-label="Previous Stake"
+            >
+              ◀
+            </button>
+
+            <div className="flex-1 bg-[#11161c] rounded-xl p-3 border-2 border-[#33404d] flex items-center gap-3.5 min-w-0">
+              <div className={`shrink-0 ${!stakeUnlocked ? 'grayscale opacity-60' : ''}`}>
+                <StakeChipSprite stakeId={selectedStake.id} className="w-12 h-12 object-contain" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-display font-bold text-xl text-white balatro-text-shadow">
+                    {!stakeUnlocked ? '🔒 ' : ''}
+                    {lang === 'tr' ? selectedStake.nameTr : selectedStake.name}
+                  </span>
+                  {stakeUnlocked && stakeIdx > 0 && (
+                    <span className="text-xs font-display font-bold px-2 py-0.5 rounded bg-[#273340] text-amber-300">
+                      {t.includesPreviousStakes}
+                    </span>
+                  )}
+                </div>
+                <p className={`text-sm mt-0.5 leading-snug ${stakeUnlocked ? 'text-slate-200' : 'text-amber-300'}`}>
+                  {stakeUnlocked
+                    ? lang === 'tr'
+                      ? selectedStake.descriptionTr
+                      : selectedStake.description
+                    : stakeTask
+                      ? `${t.locked}: ${lang === 'tr' ? stakeTask.tr : stakeTask.en}`
+                      : t.locked}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => stepStake(1)}
+              className="w-11 h-16 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-2xl balatro-btn shadow-[0_4px_0_#995c00] cursor-pointer shrink-0 flex items-center justify-center"
+              aria-label="Next Stake"
+            >
+              ▶
+            </button>
+          </div>
+
+          <div className="flex items-center justify-center gap-2.5 flex-wrap">
+            {STAKE_DEFS.map((s, idx) => {
+              const unlocked = isStakeUnlocked(s.id, progress);
+              const active = idx === stakeIdx;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setStakeIdx(idx)}
+                  title={lang === 'tr' ? s.nameTr : s.name}
+                  className={`relative p-1.5 rounded-full border-2 transition-transform cursor-pointer ${
+                    active
+                      ? 'border-[#f5c542] bg-[#1b2229] scale-115 ring-2 ring-[#f5c542]/70'
+                      : unlocked
+                        ? 'border-slate-700 bg-[#11161c] opacity-85 hover:opacity-100'
+                        : 'border-slate-800 bg-[#11161c] opacity-45 hover:opacity-75'
+                  }`}
+                >
+                  <StakeChipSprite
+                    stakeId={s.id}
+                    className={`w-7 h-7 object-contain ${!unlocked ? 'grayscale' : ''}`}
+                  />
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Seed + Start */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2 border-t border-slate-700">
-          <input
-            type="text"
-            value={seed}
-            onChange={(e) => setSeed(e.target.value.toUpperCase())}
-            placeholder={t.seedPlaceholder}
-            maxLength={12}
-            className="flex-1 bg-[#10151c] border-2 border-slate-600 rounded-xl px-4 py-2.5 font-mono-num text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#009dff]"
-          />
+        {/* Seeded Run Toggle + PLAY CTA */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+          <label className="flex items-center gap-2.5 bg-[#11161c] border-2 border-[#33404d] rounded-xl px-3.5 py-2.5 cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              checked={seededMode}
+              onChange={(e) => {
+                setSeededMode(e.target.checked);
+                if (!e.target.checked) setSeed('');
+              }}
+              className="w-5 h-5 accent-[#009dff] cursor-pointer"
+            />
+            <span className="font-display font-bold text-base text-white">{t.seededRun}</span>
+          </label>
+
+          {seededMode ? (
+            <input
+              type="text"
+              value={seed}
+              onChange={(e) => setSeed(e.target.value.toUpperCase())}
+              placeholder={t.seedPlaceholder}
+              maxLength={12}
+              autoFocus
+              className="flex-1 bg-[#10151c] border-2 border-[#009dff] rounded-xl px-4 py-2.5 font-mono-num text-base text-white placeholder:text-slate-500 focus:outline-none"
+            />
+          ) : (
+            <div className="flex-1 hidden sm:block" />
+          )}
+
           <button
             type="button"
-            onClick={() => onStart(deckId, stakeId, seed)}
-            className="px-8 py-3 rounded-xl bg-[#009dff] text-white font-display font-bold text-lg uppercase tracking-wide balatro-btn cursor-pointer"
+            disabled={!canStart}
+            onClick={() => canStart && onStart(selectedDeck.id, selectedStake.id, seededMode ? seed : '')}
+            className={`px-10 py-3 rounded-xl font-display font-bold text-xl uppercase tracking-wider balatro-btn ${
+              canStart
+                ? 'bg-[#009dff] text-white shadow-[0_5px_0_#005b99] cursor-pointer'
+                : 'bg-slate-700 text-slate-400 cursor-not-allowed'
+            }`}
           >
-            {t.startRun}
+            {canStart ? t.startRun : t.locked}
           </button>
         </div>
       </div>
@@ -180,6 +381,13 @@ export const RunInfoModal: React.FC<{
             <div className="flex flex-col gap-1.5">
               {POKER_HAND_ORDER.map((handName) => {
                 const info = state.handLevels[handName];
+                if (
+                  (handName === 'Five of a Kind' || handName === 'Flush House' || handName === 'Flush Five') &&
+                  info.timesPlayed === 0 &&
+                  info.level <= 1
+                ) {
+                  return null;
+                }
                 const stats = getHandStats(info);
                 return (
                   <div
@@ -213,31 +421,98 @@ export const RunInfoModal: React.FC<{
           )}
 
           {tab === 'blinds' && (
-            <div className="flex flex-col gap-3">
-              <div className="bg-[#11161c] rounded-xl p-4 border border-slate-700">
-                <div className="text-xs uppercase text-slate-400 font-bold mb-1">
-                  {t.ante} {state.ante} · {t.bossBlind}
-                </div>
-                {boss && (
-                  <div className="flex items-center justify-between gap-4">
-                    <div>
-                      <div className="font-display font-bold text-lg text-white">
-                        {lang === 'tr' ? boss.nameTr : boss.name}
+            <div className="flex flex-col gap-2.5">
+              {([0, 1, 2] as const).map((idx) => {
+                const isCurrent = state.blindIndex === idx;
+                const isSkipped = (state.skippedBlindsThisAnte ?? []).includes(idx);
+                const isDefeated = state.blindIndex > idx && !isSkipped;
+                const target = getBlindTargetScore(state, idx);
+                const tag =
+                  idx === 0
+                    ? SKIP_TAG_MAP[state.smallBlindTagId]
+                    : idx === 1
+                      ? SKIP_TAG_MAP[state.bigBlindTagId]
+                      : null;
+                const name =
+                  idx === 0
+                    ? t.smallBlind
+                    : idx === 1
+                      ? t.bigBlind
+                      : boss
+                        ? lang === 'tr'
+                          ? boss.nameTr
+                          : boss.name
+                        : t.bossBlind;
+                const statusLabel = isCurrent
+                  ? lang === 'tr'
+                    ? 'Mevcut'
+                    : 'Current'
+                  : isSkipped
+                    ? lang === 'tr'
+                      ? 'Atlandı'
+                      : 'Skipped'
+                    : isDefeated
+                      ? lang === 'tr'
+                        ? 'Yenildi'
+                        : 'Defeated'
+                      : lang === 'tr'
+                        ? 'Sıradaki'
+                        : 'Upcoming';
+
+                return (
+                  <div
+                    key={idx}
+                    className={`bg-[#11161c] rounded-xl p-3.5 border flex items-center justify-between gap-4 ${
+                      isCurrent ? 'border-[#f59e0b]' : 'border-slate-700/80 opacity-85'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <BlindChipSprite
+                        blindIndex={idx}
+                        bossBlindId={idx === 2 ? state.bossBlindId : undefined}
+                        className="w-12 h-12 object-contain shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-display font-bold text-base text-white">{name}</span>
+                          <span
+                            className={`text-[10px] font-display font-bold uppercase px-1.5 py-0.5 rounded ${
+                              isCurrent
+                                ? 'bg-[#f59e0b]/25 text-[#f5c542]'
+                                : isSkipped
+                                  ? 'bg-slate-700 text-slate-300'
+                                  : isDefeated
+                                    ? 'bg-emerald-900/50 text-emerald-300'
+                                    : 'bg-slate-800 text-slate-400'
+                            }`}
+                          >
+                            {statusLabel}
+                          </span>
+                        </div>
+                        <div className="text-xs font-mono-num text-[#fe5f55] font-bold mt-0.5">
+                          {t.scoreAtLeast}: {formatBalatroNumber(target)}
+                        </div>
+                        {idx === 2 && boss && (
+                          <p className="text-xs text-amber-200 mt-1">
+                            {lang === 'tr' ? boss.descriptionTr : boss.description}
+                          </p>
+                        )}
+                        {tag && (
+                          <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-300">
+                            <SkipTagSprite tagId={tag.id} className="w-4 h-4 object-contain shrink-0" />
+                            <span className="font-semibold text-amber-300">
+                              {lang === 'tr' ? tag.nameTr : tag.name}:
+                            </span>
+                            <span className="truncate">{lang === 'tr' ? tag.descriptionTr : tag.description}</span>
+                          </div>
+                        )}
                       </div>
-                      <p className="text-sm text-amber-200 mt-0.5">
-                        {lang === 'tr' ? boss.descriptionTr : boss.description}
-                      </p>
                     </div>
-                    <BlindChipSprite
-                      blindIndex={2}
-                      bossBlindId={boss.id}
-                      className="w-14 h-14 object-contain shrink-0"
-                    />
                   </div>
-                )}
-              </div>
-              <div className="text-xs font-mono-num text-slate-400 px-1">
-                {t.seed}: <span className="text-white font-bold">{state.seed}</span>
+                );
+              })}
+              <div className="text-xs font-mono-num text-slate-400 px-1 pt-1">
+                {t.ante} {state.ante} · {t.seed}: <span className="text-white font-bold">{state.seed}</span>
               </div>
             </div>
           )}
@@ -380,32 +655,95 @@ export const DeckInspectorModal: React.FC<{
 /* 4. COLLECTION MODAL */
 export const CollectionModal: React.FC<{
   lang: 'en' | 'tr';
+  progress: PlayerProgress;
   onClose: () => void;
-}> = ({ lang, onClose }) => {
+}> = ({ lang, progress, onClose }) => {
   const t = UI_TEXT[lang];
-  const [tab, setTab] = useState<'jokers' | 'tarot' | 'planet' | 'spectral' | 'vouchers' | 'tags' | 'bosses'>('jokers');
+  const [tab, setTab] = useState<
+    'jokers' | 'decks' | 'stakes' | 'tarot' | 'planet' | 'spectral' | 'vouchers' | 'tags' | 'bosses'
+  >('jokers');
+
+  const discoveredTotal = getTotalDiscoveredCount(progress);
+  const collectionTotal = getTotalCollectionCount();
+
+  const renderLockedCard = (
+    key: string,
+    title: string,
+    req?: { en: string; tr: string; progress?: (p: PlayerProgress) => { current: number; target: number } }
+  ) => {
+    const prog = req?.progress?.(progress);
+    return (
+      <div
+        key={key}
+        className="bg-[#0e1318] rounded-xl p-3 border border-slate-700/80 flex gap-3 items-center opacity-85"
+      >
+        <div className="w-14 h-20 rounded-lg shrink-0 border-2 border-slate-700 bg-[#1a222b] flex flex-col items-center justify-center text-slate-400">
+          <span className="text-xl">🔒</span>
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="font-display font-bold text-base text-slate-400 truncate">
+            {t.locked}
+          </div>
+          <p className="text-sm text-amber-300/90 mt-0.5 leading-snug">
+            {req ? (lang === 'tr' ? req.tr : req.en) : title}
+          </p>
+          {prog && (
+            <div className="mt-1.5 flex items-center gap-2">
+              <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#f5c542]"
+                  style={{ width: `${Math.min(100, Math.round((prog.current / prog.target) * 100))}%` }}
+                />
+              </div>
+              <span className="text-xs font-mono-num font-bold text-slate-300">
+                {formatBalatroNumber(prog.current)}/{formatBalatroNumber(prog.target)}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderUndiscoveredCard = (key: string, subLabel?: string) => (
+    <div
+      key={key}
+      className="bg-[#11161c] rounded-xl p-3 border border-slate-700/80 flex gap-3 items-center"
+    >
+      <div className="w-14 h-20 rounded-lg shrink-0 border-2 border-slate-600/80 bg-[#1b242e] flex items-center justify-center">
+        <span className="font-display font-bold text-3xl text-slate-500">?</span>
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="font-display font-bold text-base text-slate-300">{t.undiscovered}</div>
+        {subLabel && <div className="text-xs text-slate-500 font-semibold">{subLabel}</div>}
+        <p className="text-sm text-slate-400 mt-1 leading-snug">{t.undiscoveredHint}</p>
+      </div>
+    </div>
+  );
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-5xl bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-5 balatro-shadow flex flex-col gap-4 max-h-[90vh]">
+      <div className="w-full max-w-6xl bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-5 balatro-shadow flex flex-col gap-4 max-h-[90vh]">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 flex-wrap">
             {(
               [
-                ['jokers', `${t.jokers} (${JOKER_DEFS.length})`],
-                ['tarot', `Tarot (${TAROT_DEFS.length})`],
-                ['planet', `Planet (${PLANET_DEFS.length})`],
-                ['spectral', `Spectral (${SPECTRAL_DEFS.length})`],
-                ['vouchers', `${t.vouchers} (${VOUCHER_DEFS.length})`],
-                ['tags', `${lang === 'tr' ? 'Etiketler' : 'Tags'} (${SKIP_TAG_DEFS.length})`],
-                ['bosses', `${t.blinds} (${BOSS_BLIND_DEFS.length})`],
+                ['jokers', `${t.jokers} (${progress.discoveredJokers.length}/${JOKER_DEFS.length})`],
+                ['decks', `${t.decks} (${progress.unlockedDecks.length}/${DECK_DEFS.length})`],
+                ['stakes', `${t.stakes} (${progress.unlockedStakes.length}/${STAKE_DEFS.length})`],
+                ['tarot', `Tarot (${progress.discoveredTarots.length}/${TAROT_DEFS.length})`],
+                ['planet', `Planet (${progress.discoveredPlanets.length}/${PLANET_DEFS.length})`],
+                ['spectral', `Spectral (${progress.discoveredSpectrals.length}/${SPECTRAL_DEFS.length})`],
+                ['vouchers', `${t.vouchers} (${progress.discoveredVouchers.length}/${VOUCHER_DEFS.length})`],
+                ['tags', `${lang === 'tr' ? 'Etiketler' : 'Tags'} (${progress.discoveredTags.length}/${SKIP_TAG_DEFS.length})`],
+                ['bosses', `${t.blinds} (${progress.discoveredBosses.length}/${BOSS_BLIND_DEFS.length})`],
               ] as const
             ).map(([k, label]) => (
               <button
                 key={k}
                 type="button"
                 onClick={() => setTab(k)}
-                className={`px-3 py-1.5 rounded-xl font-display font-bold text-xs balatro-btn cursor-pointer ${
+                className={`px-3 py-1.5 rounded-xl font-display font-bold text-sm balatro-btn cursor-pointer ${
                   tab === k ? 'bg-[#009dff] text-white' : 'bg-[#28323e] text-slate-300'
                 }`}
               >
@@ -413,104 +751,193 @@ export const CollectionModal: React.FC<{
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3 py-1.5 rounded-lg bg-[#fe5f55] text-white font-display font-bold text-sm balatro-btn cursor-pointer"
-          >
-            {t.close}
-          </button>
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-mono-num font-bold text-[#f5c542]">
+              {t.discoveredCount}: {discoveredTotal}/{collectionTotal}
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-1.5 rounded-lg bg-[#fe5f55] text-white font-display font-bold text-sm balatro-btn cursor-pointer"
+            >
+              {t.close}
+            </button>
+          </div>
         </div>
 
         <div className="overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pr-1">
           {tab === 'jokers' &&
-            JOKER_DEFS.map((j) => (
-              <div key={j.id} className="bg-[#11161c] rounded-xl p-3 border border-slate-700 flex gap-3 items-center">
-                <div className="w-14 h-20 rounded-lg overflow-hidden shrink-0 border border-slate-600 bg-[#161c24] p-0.5">
-                  <JokerSpriteImage def={j} className="w-full h-full object-contain" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-display font-bold text-sm text-white truncate">
-                      {lang === 'tr' ? j.nameTr : j.name}
-                    </span>
-                    <span className="text-[10px] font-mono-num text-amber-300">${j.cost}</span>
+            JOKER_DEFS.map((j) => {
+              const unlocked = isJokerUnlocked(j.id, progress);
+              if (!unlocked) {
+                return renderLockedCard(j.id, lang === 'tr' ? j.nameTr : j.name, JOKER_UNLOCK_TASKS[j.id]);
+              }
+              const discovered = progress.discoveredJokers.includes(j.id);
+              if (!discovered) {
+                return renderUndiscoveredCard(j.id, j.rarity);
+              }
+              return (
+                <div key={j.id} className="bg-[#11161c] rounded-xl p-3 border border-slate-700 flex gap-3 items-center">
+                  <div className="w-15 h-20 rounded-lg overflow-hidden shrink-0 border border-slate-600 bg-[#161c24] p-0.5">
+                    <JokerSpriteImage def={j} className="w-full h-full object-contain" />
                   </div>
-                  <div className="text-[10px] text-slate-400 font-semibold">{j.rarity}</div>
-                  <p className="text-xs text-slate-300 mt-1 leading-snug">
-                    {lang === 'tr' ? j.descriptionTr : j.description}
-                  </p>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-display font-bold text-base text-white truncate">
+                        {lang === 'tr' ? j.nameTr : j.name}
+                      </span>
+                      <span className="text-xs font-mono-num text-amber-300 font-bold">${j.cost}</span>
+                    </div>
+                    <div className="text-xs text-slate-400 font-semibold">{j.rarity}</div>
+                    <p className="text-sm text-slate-200 mt-1 leading-snug">
+                      {lang === 'tr' ? j.descriptionTr : j.description}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
+
+          {tab === 'decks' &&
+            DECK_DEFS.map((d) => {
+              const unlocked = isDeckUnlocked(d.id, progress);
+              if (!unlocked) {
+                return renderLockedCard(d.id, lang === 'tr' ? d.nameTr : d.name, DECK_UNLOCK_TASKS[d.id]);
+              }
+              return (
+                <div key={d.id} className="bg-[#11161c] rounded-xl p-3 border border-slate-700 flex gap-3 items-center">
+                  <div className="w-15 h-20 rounded-lg overflow-hidden shrink-0 border border-slate-600 bg-[#161c24] p-0.5">
+                    <DeckSprite deckId={d.id} className="w-full h-full object-contain" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-display font-bold text-base text-white">
+                      {lang === 'tr' ? d.nameTr : d.name}
+                    </div>
+                    <p className="text-sm text-slate-200 mt-1 leading-snug">
+                      {lang === 'tr' ? d.descriptionTr : d.description}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+
+          {tab === 'stakes' &&
+            STAKE_DEFS.map((s) => {
+              const unlocked = isStakeUnlocked(s.id, progress);
+              if (!unlocked) {
+                return renderLockedCard(s.id, lang === 'tr' ? s.nameTr : s.name, STAKE_UNLOCK_TASKS[s.id]);
+              }
+              return (
+                <div key={s.id} className="bg-[#11161c] rounded-xl p-3 border border-slate-700 flex gap-3 items-center">
+                  <StakeChipSprite stakeId={s.id} className="w-12 h-12 object-contain shrink-0" />
+                  <div className="min-w-0">
+                    <div className="font-display font-bold text-base text-white">
+                      {lang === 'tr' ? s.nameTr : s.name}
+                    </div>
+                    <p className="text-sm text-slate-200 mt-1 leading-snug">
+                      {lang === 'tr' ? s.descriptionTr : s.description}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
 
           {(tab === 'tarot' || tab === 'planet' || tab === 'spectral') &&
-            (tab === 'tarot' ? TAROT_DEFS : tab === 'planet' ? PLANET_DEFS : SPECTRAL_DEFS).map((c) => (
-              <div key={c.id} className="bg-[#11161c] rounded-xl p-3 border border-slate-700 flex gap-3 items-center">
-                <div className="w-14 h-20 rounded-lg overflow-hidden shrink-0 border border-white/30 bg-[#161c24]">
-                  <ConsumableSpriteImage def={c} className="w-full h-full object-cover" />
-                </div>
-                <div className="min-w-0">
-                  <div className="font-display font-bold text-sm text-white">
-                    {lang === 'tr' ? c.nameTr : c.name}
+            (tab === 'tarot' ? TAROT_DEFS : tab === 'planet' ? PLANET_DEFS : SPECTRAL_DEFS).map((c) => {
+              const discSet =
+                tab === 'tarot'
+                  ? progress.discoveredTarots
+                  : tab === 'planet'
+                    ? progress.discoveredPlanets
+                    : progress.discoveredSpectrals;
+              if (!discSet.includes(c.id)) {
+                return renderUndiscoveredCard(c.id, c.kind.toUpperCase());
+              }
+              return (
+                <div key={c.id} className="bg-[#11161c] rounded-xl p-3 border border-slate-700 flex gap-3 items-center">
+                  <div className="w-15 h-20 rounded-lg overflow-hidden shrink-0 border border-white/30 bg-[#161c24]">
+                    <ConsumableSpriteImage def={c} className="w-full h-full object-cover" />
                   </div>
-                  <p className="text-xs text-slate-300 mt-1 leading-snug">
-                    {lang === 'tr' ? c.descriptionTr : c.description}
-                  </p>
+                  <div className="min-w-0">
+                    <div className="font-display font-bold text-base text-white">
+                      {lang === 'tr' ? c.nameTr : c.name}
+                    </div>
+                    <p className="text-sm text-slate-200 mt-1 leading-snug">
+                      {lang === 'tr' ? c.descriptionTr : c.description}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
 
           {tab === 'vouchers' &&
-            VOUCHER_DEFS.map((v) => (
-              <div key={v.id} className="bg-[#11161c] rounded-xl p-3 border border-slate-700 flex gap-3 items-center">
-                <div className="w-14 h-20 rounded-lg overflow-hidden shrink-0 border border-amber-300/60 bg-[#161c24] p-0.5">
-                  <VoucherSpriteImage def={v} className="w-full h-full object-contain" />
-                </div>
-                <div className="min-w-0">
-                  <div className="font-display font-bold text-sm text-amber-300">
-                    {lang === 'tr' ? v.nameTr : v.name}
+            VOUCHER_DEFS.map((v) => {
+              const unlocked = isVoucherUnlocked(v.id, progress);
+              if (!unlocked) {
+                return renderLockedCard(v.id, lang === 'tr' ? v.nameTr : v.name, VOUCHER_UNLOCK_TASKS[v.id]);
+              }
+              if (!progress.discoveredVouchers.includes(v.id)) {
+                return renderUndiscoveredCard(v.id, t.vouchers);
+              }
+              return (
+                <div key={v.id} className="bg-[#11161c] rounded-xl p-3 border border-slate-700 flex gap-3 items-center">
+                  <div className="w-15 h-20 rounded-lg overflow-hidden shrink-0 border border-amber-300/60 bg-[#161c24] p-0.5">
+                    <VoucherSpriteImage def={v} className="w-full h-full object-contain" />
                   </div>
-                  <p className="text-xs text-slate-300 mt-1 leading-snug">
-                    {lang === 'tr' ? v.descriptionTr : v.description}
-                  </p>
+                  <div className="min-w-0">
+                    <div className="font-display font-bold text-base text-amber-300">
+                      {lang === 'tr' ? v.nameTr : v.name}
+                    </div>
+                    <p className="text-sm text-slate-200 mt-1 leading-snug">
+                      {lang === 'tr' ? v.descriptionTr : v.description}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
 
           {tab === 'tags' &&
-            SKIP_TAG_DEFS.map((tg) => (
-              <div key={tg.id} className="bg-[#11161c] rounded-xl p-3 border border-slate-700 flex gap-3 items-center">
-                <SkipTagSprite tagId={tg.id} className="w-11 h-11 object-contain shrink-0" />
-                <div className="min-w-0">
-                  <div className="font-display font-bold text-sm text-white">
-                    {lang === 'tr' ? tg.nameTr : tg.name}
+            SKIP_TAG_DEFS.map((tg) => {
+              if (!progress.discoveredTags.includes(tg.id)) {
+                return renderUndiscoveredCard(tg.id);
+              }
+              return (
+                <div key={tg.id} className="bg-[#11161c] rounded-xl p-3 border border-slate-700 flex gap-3 items-center">
+                  <SkipTagSprite tagId={tg.id} className="w-12 h-12 object-contain shrink-0" />
+                  <div className="min-w-0">
+                    <div className="font-display font-bold text-base text-white">
+                      {lang === 'tr' ? tg.nameTr : tg.name}
+                    </div>
+                    <p className="text-sm text-slate-200 mt-0.5 leading-snug">
+                      {lang === 'tr' ? tg.descriptionTr : tg.description}
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-300 mt-0.5 leading-snug">
-                    {lang === 'tr' ? tg.descriptionTr : tg.description}
-                  </p>
                 </div>
-              </div>
-            ))}
+              );
+            })}
 
           {tab === 'bosses' &&
-            BOSS_BLIND_DEFS.map((b) => (
-              <div key={b.id} className="bg-[#11161c] rounded-xl p-3 border border-slate-700 flex gap-3 items-center">
-                <BlindChipSprite
-                  blindIndex={2}
-                  bossBlindId={b.id}
-                  className="w-12 h-12 object-contain shrink-0"
-                />
-                <div className="min-w-0">
-                  <div className="font-display font-bold text-sm text-white">
-                    {lang === 'tr' ? b.nameTr : b.name}
+            BOSS_BLIND_DEFS.map((b) => {
+              if (!progress.discoveredBosses.includes(b.id)) {
+                return renderUndiscoveredCard(b.id);
+              }
+              return (
+                <div key={b.id} className="bg-[#11161c] rounded-xl p-3 border border-slate-700 flex gap-3 items-center">
+                  <BlindChipSprite
+                    blindIndex={2}
+                    bossBlindId={b.id}
+                    className="w-12 h-12 object-contain shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="font-display font-bold text-base text-white">
+                      {lang === 'tr' ? b.nameTr : b.name}
+                    </div>
+                    <p className="text-sm text-slate-200 mt-0.5 leading-snug">
+                      {lang === 'tr' ? b.descriptionTr : b.description}
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-300 mt-0.5 leading-snug">
-                    {lang === 'tr' ? b.descriptionTr : b.description}
-                  </p>
                 </div>
-              </div>
-            ))}
+              );
+            })}
         </div>
       </div>
     </div>
@@ -522,34 +949,89 @@ export const OptionsModal: React.FC<{
   settings: GameSettings;
   onUpdate: (next: GameSettings) => void;
   onMainMenu?: () => void;
+  onResetProgress?: () => void;
+  cloudUser?: { email?: string | null; displayName?: string | null } | null;
+  onSignInGoogle?: () => void;
+  onSignOut?: () => void;
+  cloudBusy?: boolean;
   onClose: () => void;
-}> = ({ settings, onUpdate, onMainMenu, onClose }) => {
+}> = ({
+  settings,
+  onUpdate,
+  onMainMenu,
+  onResetProgress,
+  cloudUser,
+  onSignInGoogle,
+  onSignOut,
+  cloudBusy = false,
+  onClose,
+}) => {
   const t = UI_TEXT[settings.language];
+  const [confirmReset, setConfirmReset] = useState(false);
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-6 balatro-shadow flex flex-col gap-4">
+      <div className="w-full max-w-md bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-6 balatro-shadow flex flex-col gap-3.5 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between">
           <h2 className="font-display font-bold text-2xl text-white">{t.options}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 rounded-lg bg-slate-700 text-white font-display font-bold text-sm balatro-btn cursor-pointer"
+            className="px-4 py-1.5 rounded-lg bg-slate-700 text-white font-display font-bold text-sm balatro-btn cursor-pointer"
           >
             {t.close}
           </button>
         </div>
 
+        {/* Cloud Save */}
+        {(onSignInGoogle || onSignOut) && (
+          <div className="bg-[#11161c] p-3 rounded-xl border border-slate-700 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="font-display font-bold text-base text-white">{t.cloudSave}</div>
+              <div className="text-xs text-slate-300 truncate">
+                {cloudUser
+                  ? `${t.cloudSynced}: ${cloudUser.displayName || cloudUser.email || 'Google'}`
+                  : settings.language === 'tr'
+                    ? 'İlerlemeyi bulutta yedekle'
+                    : 'Back up unlocks & collection'}
+              </div>
+            </div>
+            {cloudUser ? (
+              onSignOut && (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  disabled={cloudBusy}
+                  className="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 font-display font-bold text-xs uppercase balatro-btn cursor-pointer shrink-0"
+                >
+                  {t.signOut}
+                </button>
+              )
+            ) : (
+              onSignInGoogle && (
+                <button
+                  type="button"
+                  onClick={onSignInGoogle}
+                  disabled={cloudBusy}
+                  className="px-3 py-1.5 rounded-lg bg-[#009dff] text-white font-display font-bold text-xs uppercase balatro-btn cursor-pointer shrink-0"
+                >
+                  {t.signInGoogle}
+                </button>
+              )
+            )}
+          </div>
+        )}
+
         {/* Language */}
         <div className="flex items-center justify-between bg-[#11161c] p-3 rounded-xl border border-slate-700">
-          <span className="font-display font-bold text-sm text-white">{t.language}</span>
+          <span className="font-display font-bold text-base text-white">{t.language}</span>
           <div className="flex gap-1.5">
             {(['en', 'tr'] as const).map((l) => (
               <button
                 key={l}
                 type="button"
                 onClick={() => onUpdate({ ...settings, language: l })}
-                className={`px-3 py-1 rounded-lg font-display font-bold text-xs uppercase cursor-pointer ${
+                className={`px-3 py-1 rounded-lg font-display font-bold text-sm uppercase cursor-pointer ${
                   settings.language === l ? 'bg-[#009dff] text-white' : 'bg-slate-700 text-slate-300'
                 }`}
               >
@@ -561,14 +1043,14 @@ export const OptionsModal: React.FC<{
 
         {/* Game Speed */}
         <div className="flex items-center justify-between bg-[#11161c] p-3 rounded-xl border border-slate-700">
-          <span className="font-display font-bold text-sm text-white">{t.gameSpeed}</span>
+          <span className="font-display font-bold text-base text-white">{t.gameSpeed}</span>
           <div className="flex gap-1.5">
             {([1, 2, 4] as const).map((spd) => (
               <button
                 key={spd}
                 type="button"
                 onClick={() => onUpdate({ ...settings, gameSpeed: spd })}
-                className={`px-3 py-1 rounded-lg font-mono-num font-bold text-xs cursor-pointer ${
+                className={`px-3 py-1 rounded-lg font-mono-num font-bold text-sm cursor-pointer ${
                   settings.gameSpeed === spd ? 'bg-[#fe5f55] text-white' : 'bg-slate-700 text-slate-300'
                 }`}
               >
@@ -590,7 +1072,7 @@ export const OptionsModal: React.FC<{
             key={key}
             className="flex items-center justify-between bg-[#11161c] p-3 rounded-xl border border-slate-700 cursor-pointer"
           >
-            <span className="font-display font-bold text-sm text-white">{label}</span>
+            <span className="font-display font-bold text-base text-white">{label}</span>
             <input
               type="checkbox"
               checked={settings[key]}
@@ -601,7 +1083,7 @@ export const OptionsModal: React.FC<{
         ))}
 
         <label className="flex items-center justify-between bg-[#11161c] p-3 rounded-xl border border-slate-700 cursor-pointer">
-          <span className="font-display font-bold text-sm text-white">{t.music}</span>
+          <span className="font-display font-bold text-base text-white">{t.music}</span>
           <input
             type="checkbox"
             checked={settings.musicEnabled ?? true}
@@ -612,7 +1094,7 @@ export const OptionsModal: React.FC<{
 
         {/* Volume */}
         <div className="bg-[#11161c] p-3 rounded-xl border border-slate-700 flex items-center justify-between gap-4">
-          <span className="font-display font-bold text-sm text-white">{t.volume}</span>
+          <span className="font-display font-bold text-base text-white">{t.volume}</span>
           <input
             type="range"
             min={0}
@@ -624,11 +1106,45 @@ export const OptionsModal: React.FC<{
           />
         </div>
 
+        {onResetProgress && (
+          <div className="flex items-center gap-2">
+            {!confirmReset ? (
+              <button
+                type="button"
+                onClick={() => setConfirmReset(true)}
+                className="w-full py-2.5 rounded-xl bg-[#28323e] hover:bg-[#344150] text-slate-200 font-display font-bold text-sm uppercase balatro-btn cursor-pointer"
+              >
+                {t.resetProgress}
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetProgress();
+                    setConfirmReset(false);
+                  }}
+                  className="flex-1 py-2.5 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-sm uppercase balatro-btn cursor-pointer"
+                >
+                  {settings.language === 'tr' ? 'Onayla' : 'Confirm'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-700 text-slate-200 font-display font-bold text-sm uppercase balatro-btn cursor-pointer"
+                >
+                  {settings.language === 'tr' ? 'İptal' : 'Cancel'}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
         {onMainMenu && (
           <button
             type="button"
             onClick={onMainMenu}
-            className="w-full py-2.5 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-sm uppercase balatro-btn cursor-pointer"
+            className="w-full py-2.5 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-base uppercase balatro-btn cursor-pointer"
           >
             {t.mainMenu}
           </button>

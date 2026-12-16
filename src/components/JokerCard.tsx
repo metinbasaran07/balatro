@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { CONSUMABLE_MAP } from '../data/consumables';
 import { JOKER_MAP } from '../data/jokers';
 import { VOUCHER_MAP } from '../data/vouchers_blinds_decks';
+import { getJokerSellValue } from '../engine/gameLogic';
 import { POKER_HAND_NAMES_TR } from '../engine/i18n';
 import {
   BoosterPack,
@@ -13,7 +14,8 @@ import {
   VoucherDef,
 } from '../types/game';
 import { handleCardTiltLeave, handleCardTiltMove } from '../utils/tilt';
-import { formatRank } from './PlayingCard';
+import { CardTooltipPortal } from './CardTooltipPortal';
+import { EDITION_TOOLTIP_INFO, formatRank } from './PlayingCard';
 import {
   EternalStickerSprite,
   PerishableStickerSprite,
@@ -65,7 +67,7 @@ export const ConsumableSpriteImage: React.FC<{ def: ConsumableDef; className?: s
         style={{ background: `linear-gradient(145deg, ${p1} 0%, ${p2} 100%)` }}
         className="w-full h-full flex flex-col items-center justify-center p-1 text-center"
       >
-        <span className="text-[8px] font-display font-bold tracking-wider px-1 rounded bg-black/50 text-white uppercase">
+        <span className="text-xs font-display font-bold tracking-wider px-1.5 rounded bg-black/50 text-white uppercase">
           {def.kind}
         </span>
       </div>
@@ -113,8 +115,10 @@ export const VoucherSpriteImage: React.FC<{ def: VoucherDef; className?: string 
   );
 };
 
-const BalatroDescription: React.FC<{ text: string }> = ({ text }) => {
-  const parts = text.split(/(\+\d+\s*(?:Chips|Fiş)|\+\d+(?:\.\d+)?\s*(?:Mult|Çarpan)|X\d+(?:\.\d+)?(?:\s*(?:Mult|Çarpan))?|\$\d+)/gi);
+export const BalatroDescription: React.FC<{ text: string }> = ({ text }) => {
+  const parts = text.split(
+    /(\+\d+\s*(?:Chips|Fiş)|\+\d+(?:\.\d+)?\s*(?:Mult|Çarpan)|X\d+(?:\.\d+)?(?:\s*(?:Mult|Çarpan))?|\$\d+|\d+\s+in\s+\d+|\d+\/\d+)/gi
+  );
   return (
     <>
       {parts.map((part, idx) => {
@@ -135,7 +139,7 @@ const BalatroDescription: React.FC<{ text: string }> = ({ text }) => {
         }
         if (/^X\d+(?:\.\d+)?/i.test(part)) {
           return (
-            <span key={idx} className="inline-block px-1 rounded bg-[#fe5f55] text-white font-bold mx-0.5">
+            <span key={idx} className="inline-block px-1.5 py-0.2 rounded bg-[#fe5f55] text-white font-bold mx-0.5">
               {part}
             </span>
           );
@@ -143,6 +147,13 @@ const BalatroDescription: React.FC<{ text: string }> = ({ text }) => {
         if (/^\$\d+/.test(part)) {
           return (
             <span key={idx} className="font-bold text-[#d97706]">
+              {part}
+            </span>
+          );
+        }
+        if (/^(\d+\s+in\s+\d+|\d+\/\d+)$/i.test(part)) {
+          return (
+            <span key={idx} className="font-bold text-[#16a34a]">
               {part}
             </span>
           );
@@ -164,9 +175,12 @@ interface JokerCardViewProps {
   onMoveLeft?: () => void;
   onMoveRight?: () => void;
   isScoringTrigger?: boolean;
+  triggerKey?: string | number;
   triggerBadge?: { label: string; kind: 'chips' | 'mult' | 'xmult' | 'money' | 'shatter' | 'again' | 'balance' } | null;
   disabled?: boolean;
   compact?: boolean;
+  tooltipSide?: 'top' | 'bottom';
+  tooltipAlign?: 'center' | 'left' | 'right';
   draggable?: boolean;
   onDragStart?: (e: React.DragEvent<HTMLDivElement>) => void;
   onDragOver?: (e: React.DragEvent<HTMLDivElement>) => void;
@@ -185,15 +199,20 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
   onMoveLeft,
   onMoveRight,
   isScoringTrigger = false,
+  triggerKey,
   triggerBadge = null,
   disabled = false,
   compact = false,
+  tooltipSide = 'bottom',
+  tooltipAlign = 'center',
   draggable = false,
   onDragStart,
   onDragOver,
   onDrop,
   onDragEnd,
 }) => {
+  const [hovered, setHovered] = useState(false);
+  const anchorRef = useRef<HTMLDivElement>(null);
   const def = JOKER_MAP[joker.defId];
   if (!def) return null;
   const isFaceDown = Boolean(joker.faceDown);
@@ -250,12 +269,55 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
     if (def.id === 'throwback' && runState) return `X${(1 + runState.stats.blindsSkipped * 0.25).toFixed(2)}`;
     if (def.id === 'fortune_teller' && runState) return `+${runState.tarotsUsedCount} Mult`;
     if (def.id === 'hit_the_road' && runState) return `X${(1 + runState.hitTheRoadMult).toFixed(1)}`;
+    if (def.id === 'joker_stencil' && runState) {
+      const negSlots = runState.jokers.filter((jk) => jk.edition === 'negative').length;
+      const totalSlots = runState.maxJokers + negSlots;
+      const stencilCount = runState.jokers.filter((jk) => jk.defId === 'joker_stencil').length;
+      return `X${Math.max(1, totalSlots - runState.jokers.length + stencilCount)}`;
+    }
+    if (def.id === 'abstract_joker' && runState) return `+${runState.jokers.length * 3} Mult`;
+    if (def.id === 'steel_joker' && runState) {
+      const cnt = runState.fullDeck.filter((c) => c.enhancement === 'steel').length;
+      return `X${(1 + cnt * 0.2).toFixed(1)}`;
+    }
+    if (def.id === 'stone_joker' && runState) {
+      const cnt = runState.fullDeck.filter((c) => c.enhancement === 'stone').length;
+      return `+${cnt * 25} Chips`;
+    }
+    if (def.id === 'erosion' && runState) {
+      return `+${Math.max(0, runState.startingDeckSize - runState.fullDeck.length) * 4} Mult`;
+    }
+    if (def.id === 'blue_joker' && runState) {
+      const cards = runState.screen === 'PLAYING' ? runState.drawPile.length : runState.fullDeck.length;
+      return `+${cards * 2} Chips`;
+    }
+    if (def.id === 'bull' && runState) return `+${Math.max(0, runState.money) * 2} Chips`;
+    if (def.id === 'bootstraps' && runState) return `+${Math.floor(Math.max(0, runState.money) / 5) * 2} Mult`;
+    if (def.id === 'swashbuckler' && runState) {
+      const val = runState.jokers.reduce((sum, o) => (o.uid === joker.uid ? sum : sum + getJokerSellValue(o)), 0);
+      return `+${val} Mult`;
+    }
+    if (def.id === 'cloud_9' && runState) {
+      return `$${runState.fullDeck.filter((c) => c.enhancement !== 'stone' && c.rank === 9).length}`;
+    }
+    if (def.id === 'drivers_license' && runState) {
+      return `${runState.fullDeck.filter((c) => c.enhancement !== 'none').length}/16`;
+    }
+    if (def.id === 'satellite' && runState) return `$${runState.planetsUsedIds.length}`;
     return null;
   })();
 
+  const edInfo = joker.edition !== 'base' ? EDITION_TOOLTIP_INFO[joker.edition] : null;
+  const hasExtraModifiers =
+    !isFaceDown &&
+    Boolean(edInfo || joker.eternal || joker.perishableRoundsLeft !== undefined || joker.rental);
+
   return (
     <div
-      className="relative group select-none"
+      ref={anchorRef}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="relative group hover:z-[70] select-none"
       draggable={draggable}
       onDragStart={onDragStart}
       onDragOver={onDragOver}
@@ -264,6 +326,7 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
     >
       {triggerBadge && (
         <div
+          key={`jbadge_${triggerKey ?? triggerBadge.label}`}
           className={`absolute -bottom-7 left-1/2 z-40 px-2.5 py-0.5 rounded-md font-display font-bold text-sm whitespace-nowrap balatro-shadow balatro-text-shadow animate-float-badge ${badgeBg}`}
         >
           {triggerBadge.label}
@@ -271,10 +334,11 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
       )}
 
       <div
+        key={isScoringTrigger && triggerKey !== undefined ? `jpop_${triggerKey}` : undefined}
         onClick={onSelect}
         onMouseMove={handleCardTiltMove}
         onMouseLeave={handleCardTiltLeave}
-        className={`relative ${compact ? 'w-[71px] h-[95px]' : 'w-[88px] h-[118px]'} rounded-lg cursor-pointer balatro-tilt overflow-hidden bg-transparent transition-transform duration-150 ${
+        className={`relative ${compact ? 'balatro-card-sm' : 'balatro-card-md'} cursor-pointer balatro-tilt overflow-hidden bg-transparent transition-transform duration-150 ${
           selected
             ? '-translate-y-3 drop-shadow-[0_12px_0_rgba(0,0,0,0.55)]'
             : 'drop-shadow-[0_6px_0_rgba(0,0,0,0.45)] hover:-translate-y-1.5'
@@ -300,107 +364,175 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
 
         {/* Stake Stickers (top-right stack) */}
         {(joker.eternal || joker.perishableRoundsLeft !== undefined || joker.rental) && (
-          <div className="absolute top-1 right-1 flex flex-col items-end gap-0.5 z-10">
+          <div className="absolute top-1.5 right-1.5 flex flex-col items-end gap-0.5 z-10">
             {joker.eternal && (
               <div title="Eternal">
-                <EternalStickerSprite className="w-4 h-4 object-contain drop-shadow" />
+                <EternalStickerSprite className="w-5 h-5 object-contain drop-shadow" />
               </div>
             )}
             {joker.perishableRoundsLeft !== undefined && (
               <div className="relative" title={`Perishable (${joker.perishableRoundsLeft})`}>
-                <PerishableStickerSprite className="w-4 h-4 object-contain drop-shadow" />
-                <span className="absolute -bottom-1 -right-1 px-0.5 rounded bg-black/85 text-[8px] font-mono-num font-bold text-cyan-300 leading-none">
+                <PerishableStickerSprite className="w-5 h-5 object-contain drop-shadow" />
+                <span className="absolute -bottom-1 -right-1 px-1 rounded bg-black/85 text-xs font-mono-num font-bold text-cyan-300 leading-none">
                   {joker.perishableRoundsLeft}
                 </span>
               </div>
             )}
             {joker.rental && (
               <div title="Rental (-$3/round)">
-                <RentalStickerSprite className="w-4 h-4 object-contain drop-shadow" />
+                <RentalStickerSprite className="w-5 h-5 object-contain drop-shadow" />
               </div>
             )}
           </div>
         )}
 
         {!isFaceDown && scalingText && (
-          <div className="absolute bottom-1 inset-x-1 text-center bg-black/80 rounded px-1 py-0.5 text-[9px] font-mono-num font-bold text-amber-300 truncate z-10">
+          <div className="absolute bottom-1 inset-x-1 text-center bg-black/80 rounded px-1.5 py-0.5 text-xs font-mono-num font-bold text-amber-300 truncate z-10">
             {scalingText}
           </div>
         )}
 
         {joker.debuffed && (
           <div className="absolute inset-0 bg-black/45 flex items-center justify-center pointer-events-none z-20">
-            <svg viewBox="0 0 40 40" className="w-11 h-11 text-[#ef4444] drop-shadow">
+            <svg viewBox="0 0 40 40" className="w-14 h-14 text-[#ef4444] drop-shadow">
               <path d="M8 8 L32 32 M32 8 L8 32" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
             </svg>
           </div>
         )}
       </div>
 
-      {/* Authentic Balatro Hover Tooltip (slate frame + white inner card + rarity/edition pills) */}
-      <div className="hidden group-hover:block absolute left-1/2 -translate-x-1/2 top-full mt-2 z-50 w-56 bg-[#343f4b] border-2 border-[#7b8b9c] rounded-xl p-1.5 balatro-shadow pointer-events-none text-center">
+      {/* Authentic Balatro Hover Tooltip (viewport-safe, side-by-side multi-modifier boxes) */}
+      <CardTooltipPortal
+        anchorRef={anchorRef}
+        visible={hovered}
+        preferredSide={tooltipSide}
+        preferredAlign={tooltipAlign}
+      >
         {isFaceDown ? (
-          <>
-            <div className="font-display font-bold text-sm text-white pb-1">???</div>
-            <div className="bg-[#f8fafc] text-[#334155] rounded-lg px-2.5 py-2 text-xs leading-snug">
+          <div className="w-56 xl:w-64 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center">
+            <div className="font-display font-bold text-lg xl:text-xl text-white balatro-text-shadow pb-1.5">???</div>
+            <div className="bg-[#f8fafc] text-[#28323d] rounded-xl px-3 py-2 text-sm xl:text-[15px] leading-snug shadow-inner border border-[#cbd5e1]">
               {lang === 'tr'
                 ? 'Amber Meşe Palamudu tarafından ters çevrildi'
                 : 'Flipped face down by Amber Acorn'}
             </div>
-          </>
+          </div>
         ) : (
-          <>
-            <div className="font-display font-bold text-sm text-white balatro-text-shadow pb-1 truncate px-1">
-              {lang === 'tr' ? def.nameTr : def.name}
+          <div className="flex items-start gap-2 max-w-[calc(100vw-24px)]">
+            <div className="w-60 xl:w-68 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center shrink-0">
+              <div className="font-display font-bold text-lg xl:text-xl text-white balatro-text-shadow pb-1.5 truncate px-1 leading-tight">
+                {lang === 'tr' ? def.nameTr : def.name}
+              </div>
+              <div className="bg-[#f8fafc] text-[#28323d] rounded-xl px-2.5 py-1.5 text-xs xl:text-sm leading-snug shadow-inner border border-[#cbd5e1]">
+                <BalatroDescription text={lang === 'tr' ? def.descriptionTr : def.description} />
+                {scalingText && (
+                  <div className="mt-1 text-xs xl:text-sm font-mono-num font-bold text-[#0f172a]">
+                    ({lang === 'tr' ? 'Mevcut' : 'Currently'}: <span className="text-[#009dff]">{scalingText}</span>)
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-center flex-wrap gap-1 pt-1.5">
+                <span
+                  className="text-xs font-display font-bold px-2.5 py-0.5 rounded-md text-white balatro-text-shadow shadow"
+                  style={{ backgroundColor: rarityColor }}
+                >
+                  {def.rarity}
+                </span>
+                {edInfo && (
+                  <span
+                    className="text-xs font-display font-bold px-2 py-0.5 rounded-md text-white uppercase shadow"
+                    style={{
+                      backgroundColor: edInfo.bg,
+                      border: edInfo.border ? `1px solid ${edInfo.border}` : undefined,
+                    }}
+                  >
+                    {lang === 'tr' ? edInfo.trTitle : edInfo.enTitle}
+                  </span>
+                )}
+                {joker.eternal && (
+                  <span className="text-xs font-display font-bold px-2 py-0.5 rounded-md bg-[#7c3aed] text-white shadow">
+                    {lang === 'tr' ? 'Ebedi' : 'Eternal'}
+                  </span>
+                )}
+                {joker.perishableRoundsLeft !== undefined && (
+                  <span className="text-xs font-display font-bold px-2 py-0.5 rounded-md bg-[#0284c7] text-white shadow">
+                    {joker.debuffed ? (lang === 'tr' ? 'Etkisiz' : 'Debuffed') : `${joker.perishableRoundsLeft}/5`}
+                  </span>
+                )}
+                {joker.rental && (
+                  <span className="text-xs font-display font-bold px-2 py-0.5 rounded-md bg-[#d97706] text-white shadow">
+                    -$3
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="bg-[#f8fafc] text-[#334155] rounded-lg px-2.5 py-2 text-xs leading-snug shadow-inner">
-              <BalatroDescription text={lang === 'tr' ? def.descriptionTr : def.description} />
-              {scalingText && (
-                <div className="mt-1 text-[11px] font-mono-num font-bold text-[#0f172a]">
-                  ({lang === 'tr' ? 'Mevcut' : 'Currently'}: <span className="text-[#009dff]">{scalingText}</span>)
-                </div>
-              )}
-            </div>
-            <div className="flex items-center justify-center flex-wrap gap-1 pt-1.5">
-              <span
-                className="text-[10px] font-display font-bold px-2.5 py-0.5 rounded-md text-white balatro-text-shadow shadow"
-                style={{ backgroundColor: rarityColor }}
-              >
-                {def.rarity}
-              </span>
-              {joker.edition !== 'base' && (
-                <span className="text-[10px] font-display font-bold px-2 py-0.5 rounded-md bg-[#0ea5e9] text-white uppercase shadow">
-                  {joker.edition}
-                </span>
-              )}
-              {joker.eternal && (
-                <span className="text-[10px] font-display font-bold px-2 py-0.5 rounded-md bg-[#7c3aed] text-white shadow">
-                  Eternal
-                </span>
-              )}
-              {joker.perishableRoundsLeft !== undefined && (
-                <span className="text-[10px] font-display font-bold px-2 py-0.5 rounded-md bg-[#0284c7] text-white shadow">
-                  {joker.debuffed ? 'Debuffed' : `${joker.perishableRoundsLeft}/5`}
-                </span>
-              )}
-              {joker.rental && (
-                <span className="text-[10px] font-display font-bold px-2 py-0.5 rounded-md bg-[#d97706] text-white shadow">
-                  Rental -$3
-                </span>
-              )}
-            </div>
-          </>
+
+            {hasExtraModifiers && (
+              <div className="flex flex-col gap-1.5 w-44 xl:w-52 shrink-0">
+                {edInfo && (
+                  <div className="bg-[#323d48] border-2 border-[#8293a6] rounded-xl p-1.5 balatro-shadow text-center">
+                    <div className="font-display font-bold text-sm text-white balatro-text-shadow pb-1 leading-none">
+                      {lang === 'tr' ? edInfo.trTitle : edInfo.enTitle}
+                    </div>
+                    <div className="bg-[#f8fafc] text-[#28323d] rounded-lg px-2 py-1 text-xs xl:text-sm font-bold leading-snug">
+                      <BalatroDescription text={lang === 'tr' ? edInfo.trDescJoker : edInfo.enDesc} />
+                    </div>
+                  </div>
+                )}
+
+                {joker.eternal && (
+                  <div className="bg-[#323d48] border-2 border-[#8293a6] rounded-xl p-1.5 balatro-shadow text-center">
+                    <div className="bg-[#f8fafc] text-[#28323d] rounded-lg px-2 py-1 text-xs xl:text-sm leading-snug">
+                      <span className="font-bold text-[#7c3aed]">
+                        {lang === 'tr' ? 'Ebedi: ' : 'Eternal: '}
+                      </span>
+                      {lang === 'tr' ? 'Satılamaz ve yok edilemez' : 'Cannot be sold or destroyed'}
+                    </div>
+                  </div>
+                )}
+
+                {joker.perishableRoundsLeft !== undefined && (
+                  <div className="bg-[#323d48] border-2 border-[#8293a6] rounded-xl p-1.5 balatro-shadow text-center">
+                    <div className="bg-[#f8fafc] text-[#28323d] rounded-lg px-2 py-1 text-xs xl:text-sm leading-snug">
+                      <span className="font-bold text-[#0284c7]">
+                        {lang === 'tr' ? 'Geçici: ' : 'Perishable: '}
+                      </span>
+                      {joker.debuffed
+                        ? lang === 'tr'
+                          ? 'Süresi doldu (Etkisiz)'
+                          : 'Debuffed'
+                        : lang === 'tr'
+                          ? `${joker.perishableRoundsLeft} tur sonra etkisizleşir`
+                          : `Debuffed after ${joker.perishableRoundsLeft} round(s)`}
+                    </div>
+                  </div>
+                )}
+
+                {joker.rental && (
+                  <div className="bg-[#323d48] border-2 border-[#8293a6] rounded-xl p-1.5 balatro-shadow text-center">
+                    <div className="bg-[#f8fafc] text-[#28323d] rounded-lg px-2 py-1 text-xs xl:text-sm leading-snug">
+                      <span className="font-bold text-[#d97706]">
+                        {lang === 'tr' ? 'Kiralık: ' : 'Rental: '}
+                      </span>
+                      {lang === 'tr' ? 'Tur sonunda $3 kaybedersin' : 'Lose $3 at end of round'}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         )}
-      </div>
+      </CardTooltipPortal>
 
       {/* Action tabs when selected */}
       {selected && (onSell || onMoveLeft || onMoveRight) && (
-        <div className="absolute -bottom-9 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1">
+        <div className="absolute -bottom-11 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5">
           {onMoveLeft && (
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onMoveLeft(); }}
-              className="px-1.5 py-1 rounded bg-[#3b4754] hover:bg-[#4c5b6b] text-white text-xs font-bold balatro-btn cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-[#3b4754] hover:bg-[#4c5b6b] text-white text-sm font-bold balatro-btn cursor-pointer"
               title="Move Left"
             >
               ◀
@@ -410,7 +542,7 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onSell(); }}
-              className="px-2.5 py-1 rounded-lg bg-[#22c55e] text-[#052e16] font-display font-bold text-xs uppercase whitespace-nowrap balatro-btn cursor-pointer"
+              className="px-4 py-1.5 rounded-lg bg-[#22c55e] text-[#052e16] font-display font-bold text-sm xl:text-base uppercase whitespace-nowrap balatro-btn shadow-[0_4px_0_#15803d] cursor-pointer"
             >
               {lang === 'tr' ? `SAT $${sellValue}` : `SELL $${sellValue}`}
             </button>
@@ -419,7 +551,7 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onMoveRight(); }}
-              className="px-1.5 py-1 rounded bg-[#3b4754] hover:bg-[#4c5b6b] text-white text-xs font-bold balatro-btn cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-[#3b4754] hover:bg-[#4c5b6b] text-white text-sm font-bold balatro-btn cursor-pointer"
               title="Move Right"
             >
               ▶
@@ -440,6 +572,8 @@ interface ConsumableCardViewProps {
   onSell?: () => void;
   sellValue?: number;
   compact?: boolean;
+  tooltipSide?: 'top' | 'bottom';
+  tooltipAlign?: 'center' | 'left' | 'right';
   isScoringTrigger?: boolean;
   triggerBadge?: { label: string; kind: 'chips' | 'mult' | 'xmult' | 'money' | 'shatter' | 'again' | 'balance' } | null;
 }
@@ -453,9 +587,13 @@ export const ConsumableCardView: React.FC<ConsumableCardViewProps> = ({
   onSell,
   sellValue,
   compact = false,
+  tooltipSide = 'bottom',
+  tooltipAlign = 'center',
   isScoringTrigger = false,
   triggerBadge = null,
 }) => {
+  const [hovered, setHovered] = useState(false);
+  const anchorRef = useRef<HTMLDivElement>(null);
   const def = CONSUMABLE_MAP[item.defId];
   if (!def) return null;
 
@@ -470,9 +608,15 @@ export const ConsumableCardView: React.FC<ConsumableCardViewProps> = ({
 
   const kindColor =
     def.kind === 'tarot' ? '#9333ea' : def.kind === 'planet' ? '#0ea5e9' : '#3b82f6';
+  const edInfo = item.edition !== 'base' ? EDITION_TOOLTIP_INFO[item.edition] : null;
 
   return (
-    <div className="relative group select-none">
+    <div
+      ref={anchorRef}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="relative group hover:z-[70] select-none"
+    >
       {triggerBadge && (
         <div className="absolute -bottom-7 left-1/2 z-40 px-2.5 py-0.5 rounded-md font-display font-bold text-sm whitespace-nowrap balatro-shadow balatro-text-shadow animate-float-badge bg-[#fe5f55] text-[#fef08a]">
           {triggerBadge.label}
@@ -483,7 +627,7 @@ export const ConsumableCardView: React.FC<ConsumableCardViewProps> = ({
         onClick={onSelect}
         onMouseMove={handleCardTiltMove}
         onMouseLeave={handleCardTiltLeave}
-        className={`relative ${compact ? 'w-[68px] h-[91px]' : 'w-[78px] h-[104px]'} rounded-lg cursor-pointer balatro-tilt overflow-hidden bg-transparent transition-transform duration-150 ${
+        className={`relative ${compact ? 'balatro-card-sm' : 'balatro-card-consumable'} cursor-pointer balatro-tilt overflow-hidden bg-transparent transition-transform duration-150 ${
           selected
             ? '-translate-y-3 drop-shadow-[0_12px_0_rgba(0,0,0,0.55)]'
             : 'drop-shadow-[0_6px_0_rgba(0,0,0,0.45)] hover:-translate-y-1.5'
@@ -495,31 +639,62 @@ export const ConsumableCardView: React.FC<ConsumableCardViewProps> = ({
         {editionOverlay && <div className={`absolute inset-0 pointer-events-none ${editionOverlay}`} />}
       </div>
 
-      {/* Authentic Balatro Hover Tooltip */}
-      <div className="hidden group-hover:block absolute left-1/2 -translate-x-1/2 top-full mt-2 z-50 w-52 bg-[#343f4b] border-2 border-[#7b8b9c] rounded-xl p-1.5 balatro-shadow pointer-events-none text-center">
-        <div className="font-display font-bold text-sm text-white balatro-text-shadow pb-1 truncate px-1">
-          {lang === 'tr' ? def.nameTr : def.name}
+      {/* Authentic Balatro Hover Tooltip (viewport-safe, side-by-side edition box) */}
+      <CardTooltipPortal
+        anchorRef={anchorRef}
+        visible={hovered}
+        preferredSide={tooltipSide}
+        preferredAlign={tooltipAlign}
+      >
+        <div className="flex items-start gap-2 max-w-[calc(100vw-24px)]">
+          <div className="w-60 xl:w-68 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center shrink-0">
+            <div className="font-display font-bold text-lg xl:text-xl text-white balatro-text-shadow pb-1.5 truncate px-1 leading-tight">
+              {lang === 'tr' ? def.nameTr : def.name}
+            </div>
+            <div className="bg-[#f8fafc] text-[#28323d] rounded-xl px-2.5 py-1.5 text-xs xl:text-sm leading-snug shadow-inner border border-[#cbd5e1]">
+              <BalatroDescription text={lang === 'tr' ? def.descriptionTr : def.description} />
+            </div>
+            <div className="flex items-center justify-center flex-wrap gap-1 pt-1.5">
+              <span
+                className="text-xs uppercase font-display font-bold px-2.5 py-0.5 rounded-md text-white shadow"
+                style={{ backgroundColor: kindColor }}
+              >
+                {def.kind}
+              </span>
+              {edInfo && (
+                <span
+                  className="text-xs uppercase font-display font-bold px-2 py-0.5 rounded-md text-white shadow"
+                  style={{
+                    backgroundColor: edInfo.bg,
+                    border: edInfo.border ? `1px solid ${edInfo.border}` : undefined,
+                  }}
+                >
+                  {lang === 'tr' ? edInfo.trTitle : edInfo.enTitle}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {edInfo && (
+            <div className="w-44 xl:w-52 bg-[#323d48] border-2 border-[#8293a6] rounded-xl p-1.5 balatro-shadow text-center shrink-0">
+              <div className="font-display font-bold text-sm text-white balatro-text-shadow pb-1 leading-none">
+                {lang === 'tr' ? edInfo.trTitle : edInfo.enTitle}
+              </div>
+              <div className="bg-[#f8fafc] text-[#28323d] rounded-lg px-2 py-1 text-xs xl:text-sm font-bold leading-snug">
+                <BalatroDescription text={lang === 'tr' ? edInfo.trDescCon : edInfo.enDesc} />
+              </div>
+            </div>
+          )}
         </div>
-        <div className="bg-[#f8fafc] text-[#334155] rounded-lg px-2 py-1.5 text-[11px] leading-snug shadow-inner">
-          <BalatroDescription text={lang === 'tr' ? def.descriptionTr : def.description} />
-        </div>
-        <div className="flex items-center justify-center pt-1.5">
-          <span
-            className="text-[10px] uppercase font-display font-bold px-2.5 py-0.5 rounded-md text-white shadow"
-            style={{ backgroundColor: kindColor }}
-          >
-            {def.kind}
-          </span>
-        </div>
-      </div>
+      </CardTooltipPortal>
 
       {selected && (onUse || onSell) && (
-        <div className="absolute -bottom-9 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1">
+        <div className="absolute -bottom-11 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5">
           {onUse && (
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onUse(); }}
-              className="px-2.5 py-1 rounded-lg bg-[#fe5f55] text-white font-display font-bold text-xs uppercase whitespace-nowrap balatro-btn cursor-pointer"
+              className="px-4 py-1.5 rounded-lg bg-[#fe5f55] text-white font-display font-bold text-sm xl:text-base uppercase whitespace-nowrap balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer"
             >
               {lang === 'tr' ? 'KULLAN' : 'USE'}
             </button>
@@ -528,7 +703,7 @@ export const ConsumableCardView: React.FC<ConsumableCardViewProps> = ({
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onSell(); }}
-              className="px-2 py-1 rounded-lg bg-[#22c55e] text-[#052e16] font-display font-bold text-xs whitespace-nowrap balatro-btn cursor-pointer"
+              className="px-3.5 py-1.5 rounded-lg bg-[#22c55e] text-[#052e16] font-display font-bold text-sm xl:text-base whitespace-nowrap balatro-btn shadow-[0_4px_0_#15803d] cursor-pointer"
             >
               ${sellValue}
             </button>
@@ -546,20 +721,27 @@ export const VoucherCardView: React.FC<{
   onBuy?: () => void;
   canAfford?: boolean;
 }> = ({ voucherId, lang, cost, onBuy, canAfford = true }) => {
+  const [hovered, setHovered] = useState(false);
+  const anchorRef = useRef<HTMLDivElement>(null);
   const v = VOUCHER_MAP[voucherId];
   if (!v) return null;
   const displayCost = cost ?? v.cost;
 
   return (
-    <div className="relative group flex flex-col items-center">
-      <div className="mb-1 px-2.5 py-0.5 rounded-md bg-[#11161c] border-2 border-[#f5c542] font-mono-num font-bold text-xs text-[#f5c542] balatro-shadow">
+    <div
+      ref={anchorRef}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="relative group hover:z-[70] flex flex-col items-center"
+    >
+      <div className="mb-1 px-3 py-0.5 rounded-md bg-[#11161c] border-2 border-[#f5c542] font-mono-num font-bold text-sm xl:text-base text-[#f5c542] balatro-shadow leading-tight">
         ${displayCost}
       </div>
 
       <div
         onMouseMove={handleCardTiltMove}
         onMouseLeave={handleCardTiltLeave}
-        className="w-[88px] h-[118px] bg-transparent balatro-tilt drop-shadow-[0_6px_0_rgba(0,0,0,0.5)] flex items-center justify-center"
+        className="balatro-card-md bg-transparent balatro-tilt drop-shadow-[0_6px_0_rgba(0,0,0,0.5)] flex items-center justify-center cursor-pointer"
       >
         <VoucherSpriteImage def={v} className="w-full h-full object-contain" />
       </div>
@@ -569,27 +751,29 @@ export const VoucherCardView: React.FC<{
           type="button"
           onClick={onBuy}
           disabled={!canAfford}
-          className={`mt-1.5 px-3.5 py-1 rounded-lg font-display font-bold text-xs uppercase balatro-btn cursor-pointer ${
-            canAfford ? 'bg-[#f59e0b] text-black' : 'bg-slate-700 text-slate-400 cursor-not-allowed'
+          className={`mt-1.5 px-5 py-1.5 rounded-lg font-display font-bold text-sm xl:text-base uppercase balatro-btn cursor-pointer ${
+            canAfford ? 'bg-[#f59e0b] text-black shadow-[0_4px_0_#995c00]' : 'bg-slate-700 text-slate-400 cursor-not-allowed'
           }`}
         >
           {lang === 'tr' ? 'AL' : 'BUY'}
         </button>
       )}
 
-      <div className="hidden group-hover:block absolute left-1/2 -translate-x-1/2 bottom-full mb-2 z-50 w-52 bg-[#343f4b] border-2 border-[#7b8b9c] rounded-xl p-1.5 balatro-shadow pointer-events-none text-center">
-        <div className="font-display font-bold text-sm text-white balatro-text-shadow pb-1">
-          {lang === 'tr' ? v.nameTr : v.name}
+      <CardTooltipPortal anchorRef={anchorRef} visible={hovered} preferredSide="top">
+        <div className="w-64 xl:w-72 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center">
+          <div className="font-display font-bold text-lg xl:text-xl text-white balatro-text-shadow pb-1.5 leading-tight">
+            {lang === 'tr' ? v.nameTr : v.name}
+          </div>
+          <div className="bg-[#f8fafc] text-[#28323d] rounded-xl px-3 py-2 text-sm xl:text-[15px] leading-snug shadow-inner border border-[#cbd5e1]">
+            <BalatroDescription text={lang === 'tr' ? v.descriptionTr : v.description} />
+          </div>
+          <div className="pt-2">
+            <span className="text-xs xl:text-sm uppercase font-display font-bold px-3 py-0.5 rounded-md bg-[#d97706] text-white shadow">
+              {lang === 'tr' ? 'Kupon' : 'Voucher'}
+            </span>
+          </div>
         </div>
-        <div className="bg-[#f8fafc] text-[#334155] rounded-lg px-2 py-1.5 text-[11px] leading-snug shadow-inner">
-          {lang === 'tr' ? v.descriptionTr : v.description}
-        </div>
-        <div className="pt-1.5">
-          <span className="text-[10px] uppercase font-display font-bold px-2.5 py-0.5 rounded-md bg-[#d97706] text-white shadow">
-            {lang === 'tr' ? 'Kupon' : 'Voucher'}
-          </span>
-        </div>
-      </div>
+      </CardTooltipPortal>
     </div>
   );
 };
@@ -599,8 +783,11 @@ export const BoosterPackView: React.FC<{
   lang: 'en' | 'tr';
   onBuy: () => void;
   canAfford: boolean;
-}> = ({ pack, lang, onBuy, canAfford }) => {
+  hidePrice?: boolean;
+}> = ({ pack, lang, onBuy, canAfford, hidePrice = false }) => {
   const [imgErrored, setImgErrored] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const anchorRef = useRef<HTMLDivElement>(null);
 
   const colors: Record<BoosterPack['kind'], [string, string]> = {
     Arcana: ['#7e22ce', '#c084fc'],
@@ -616,10 +803,17 @@ export const BoosterPackView: React.FC<{
   const fallbackSrc = `/packs/${pack.kind.toLowerCase()}_${pack.size.toLowerCase()}_1.png`;
 
   return (
-    <div className="relative group flex flex-col items-center">
-      <div className="mb-1 px-2.5 py-0.5 rounded-md bg-[#11161c] border-2 border-[#f5c542] font-mono-num font-bold text-xs text-[#f5c542] balatro-shadow">
-        {pack.cost === 0 ? (lang === 'tr' ? 'ÜCRETSİZ' : 'FREE') : `$${pack.cost}`}
-      </div>
+    <div
+      ref={anchorRef}
+      onMouseEnter={() => !hidePrice && setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="relative group hover:z-[70] flex flex-col items-center"
+    >
+      {!hidePrice && (
+        <div className="mb-1 px-3 py-0.5 rounded-md bg-[#11161c] border-2 border-[#f5c542] font-mono-num font-bold text-sm xl:text-base text-[#f5c542] balatro-shadow leading-tight">
+          {pack.cost === 0 ? (lang === 'tr' ? 'ÜCRETSİZ' : 'FREE') : `$${pack.cost}`}
+        </div>
+      )}
 
       <button
         type="button"
@@ -628,7 +822,7 @@ export const BoosterPackView: React.FC<{
         onMouseMove={handleCardTiltMove}
         onMouseLeave={handleCardTiltLeave}
         style={imgErrored ? { background: `linear-gradient(155deg, ${c1} 0%, ${c2} 100%)` } : undefined}
-        className={`relative w-[88px] h-[118px] bg-transparent balatro-tilt drop-shadow-[0_6px_0_rgba(0,0,0,0.5)] flex flex-col items-center justify-center text-center transition-transform cursor-pointer ${
+        className={`relative balatro-pack-card bg-transparent balatro-tilt drop-shadow-[0_6px_0_rgba(0,0,0,0.5)] flex flex-col items-center justify-center text-center transition-transform cursor-pointer ${
           canAfford ? 'hover:-translate-y-1.5' : 'opacity-55 cursor-not-allowed'
         }`}
       >
@@ -651,19 +845,25 @@ export const BoosterPackView: React.FC<{
           />
         ) : (
           <div className="w-full h-full rounded-lg border-2 border-white/70 flex flex-col items-center justify-center p-1">
-            <div className="font-display font-bold text-xs text-white drop-shadow leading-tight">
+            <div className="font-display font-bold text-sm text-white drop-shadow leading-tight">
               {label}
             </div>
           </div>
         )}
       </button>
 
-      <div className="hidden group-hover:block absolute left-1/2 -translate-x-1/2 bottom-full mb-2 z-50 w-48 bg-[#343f4b] border-2 border-[#7b8b9c] rounded-xl p-1.5 balatro-shadow pointer-events-none text-center">
-        <div className="font-display font-bold text-sm text-white balatro-text-shadow pb-1">{label}</div>
-        <div className="bg-[#f8fafc] text-[#334155] rounded-lg px-2 py-1.5 text-[11px] leading-snug shadow-inner">
-          {lang === 'tr' ? `${pack.choices} karttan ${pack.picks} seç` : `Choose ${pack.picks} of up to ${pack.choices} cards`}
-        </div>
-      </div>
+      {!hidePrice && (
+        <CardTooltipPortal anchorRef={anchorRef} visible={hovered} preferredSide="top">
+          <div className="w-60 xl:w-68 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center">
+            <div className="font-display font-bold text-lg xl:text-xl text-white balatro-text-shadow pb-1.5 leading-tight">
+              {label}
+            </div>
+            <div className="bg-[#f8fafc] text-[#28323d] rounded-xl px-3 py-2 text-sm xl:text-[15px] leading-snug shadow-inner border border-[#cbd5e1]">
+              {lang === 'tr' ? `${pack.choices} karttan ${pack.picks} seç` : `Choose ${pack.picks} of up to ${pack.choices} cards`}
+            </div>
+          </div>
+        </CardTooltipPortal>
+      )}
     </div>
   );
 };

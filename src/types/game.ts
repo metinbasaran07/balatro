@@ -299,6 +299,7 @@ export interface RunState {
   tarotsUsedCount: number;
   planetsUsedIds: string[];
   grosMichelExtinct: boolean;
+  ectoplasmUsedCount?: number;
   toDoHand: PokerHandType;
   mailInRank: Rank;
   ancientSuit: Suit;
@@ -322,13 +323,17 @@ export interface RunState {
 
   shopItems: ShopItem[];
   shopVoucherId: string | null;
+  anteVoucherSpawned?: boolean;
   shopPacks: BoosterPack[];
   rerollCost: number;
   freeRerollsLeft: number;
   shopDiscountApplied: boolean;
 
   openPack: OpenPackState | null;
+  pendingPacks?: BoosterPack[];
   cashOut: CashOutBreakdown | null;
   stats: RunStats;
   sortMode: 'rank' | 'suit';
+  maxJokersHeld?: number;
+  heartsPlayedIdsThisRound?: string[];
 }

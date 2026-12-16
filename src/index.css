@@ -1,0 +1,384 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: 'm6x11plus';
+  src: url('/fonts/m6x11plus.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+@layer base {
+  :root {
+    --font-display: 'm6x11plus', 'Pixelify Sans', sans-serif;
+    --font-body: 'm6x11plus', 'Pixelify Sans', 'Plus Jakarta Sans', sans-serif;
+    --font-mono: 'm6x11plus', 'Pixelify Sans', monospace;
+  }
+
+  body {
+    font-family: var(--font-body);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: 0.02em;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+@keyframes shopSignFrames {
+  0% { background-position: 0% 0%; }
+  25% { background-position: 33.3333% 0%; }
+  50% { background-position: 66.6667% 0%; }
+  75% { background-position: 100% 0%; }
+  100% { background-position: 0% 0%; }
+}
+
+.balatro-shop-sign {
+  background-image: url('/atlas/ShopSignAnimation.png');
+  background-size: 400% 100%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  animation: shopSignFrames 0.72s steps(1, end) infinite;
+}
+
+.balatro-text-shadow {
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.78);
+}
+
+/* Tactile Balatro hard pixel/arcade shadow */
+.balatro-shadow {
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.45), 0 8px 18px rgba(0, 0, 0, 0.35);
+}
+
+.balatro-btn {
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.48);
+  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms cubic-bezier(0.16, 1, 0.3, 1), filter 110ms ease;
+}
+
+.balatro-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.5);
+  filter: brightness(1.06);
+}
+
+.balatro-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+}
+
+/* Interactive 3D perspective card tilt + specular sheen */
+.balatro-tilt {
+  --rx: 0deg;
+  --ry: 0deg;
+  --mx: 50%;
+  --my: 50%;
+  transform: perspective(700px) rotateX(var(--rx)) rotateY(var(--ry));
+  transform-style: preserve-3d;
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.balatro-tilt::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle at var(--mx) var(--my),
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(255, 255, 255, 0.06) 35%,
+    transparent 65%
+  );
+  transition: opacity 150ms ease;
+}
+
+.balatro-tilt:hover::after {
+  opacity: 1;
+}
+
+/* Card Editions */
+.edition-foil {
+  background-image: linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0) 20%,
+    rgba(130, 215, 255, 0.48) 38%,
+    rgba(255, 255, 255, 0.78) 45%,
+    rgba(130, 215, 255, 0.38) 55%,
+    rgba(255, 255, 255, 0) 75%
+  );
+  background-size: 220% 220%;
+  animation: foilShift 3.2s ease-in-out infinite;
+}
+
+.edition-holo {
+  background-image: linear-gradient(
+    115deg,
+    rgba(255, 0, 128, 0.28) 0%,
+    rgba(255, 200, 0, 0.32) 25%,
+    rgba(0, 255, 190, 0.32) 50%,
+    rgba(70, 140, 255, 0.35) 75%,
+    rgba(255, 0, 128, 0.28) 100%
+  );
+  background-size: 260% 260%;
+  mix-blend-mode: color-dodge;
+  animation: holoShift 3.8s linear infinite;
+}
+
+.edition-polychrome {
+  background-image: conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 70, 100, 0.42),
+    rgba(255, 210, 60, 0.42),
+    rgba(60, 255, 170, 0.42),
+    rgba(70, 150, 255, 0.42),
+    rgba(210, 80, 255, 0.42),
+    rgba(255, 70, 100, 0.42)
+  );
+  mix-blend-mode: hard-light;
+  animation: polySpin 4.2s linear infinite;
+}
+
+.edition-negative {
+  filter: invert(0.92) hue-rotate(180deg) saturate(1.4);
+}
+
+@keyframes foilShift {
+  0%, 100% { background-position: 0% 20%; }
+  50% { background-position: 100% 80%; }
+}
+
+@keyframes holoShift {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+@keyframes polySpin {
+  0% { filter: hue-rotate(0deg); }
+  100% { filter: hue-rotate(360deg); }
+}
+
+/* Score Flames (Blue Chips & Red Mult) */
+@keyframes flameFlicker {
+  0%, 100% {
+    transform: translateY(0px) scaleY(1) scaleX(1);
+    opacity: 0.86;
+  }
+  25% {
+    transform: translateY(-4px) scaleY(1.14) scaleX(0.95);
+    opacity: 1;
+  }
+  50% {
+    transform: translateY(-2px) scaleY(0.96) scaleX(1.06);
+    opacity: 0.9;
+  }
+  75% {
+    transform: translateY(-5px) scaleY(1.18) scaleX(0.97);
+    opacity: 1;
+  }
+}
+
+.balatro-flame-blue {
+  background: radial-gradient(ellipse at 50% 90%, rgba(56, 189, 248, 0.95) 0%, rgba(0, 157, 255, 0.65) 45%, transparent 76%);
+  filter: blur(2px);
+  animation: flameFlicker 0.55s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+.balatro-flame-red {
+  background: radial-gradient(ellipse at 50% 90%, rgba(253, 224, 71, 0.95) 0%, rgba(254, 95, 85, 0.8) 42%, rgba(220, 38, 38, 0.45) 68%, transparent 82%);
+  filter: blur(2px);
+  animation: flameFlicker 0.48s ease-in-out infinite alternate;
+  transform-origin: bottom center;
+}
+
+/* Score trigger pop & screen impact */
+@keyframes triggerPop {
+  0% { transform: scale(1) rotate(0deg); }
+  35% { transform: scale(1.15) rotate(-5deg) translateY(-10px); }
+  70% { transform: scale(1.06) rotate(3deg) translateY(-6px); }
+  100% { transform: scale(1) rotate(0deg) translateY(0); }
+}
+
+.animate-trigger-pop {
+  animation: triggerPop 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes floatBadgeUp {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.75); }
+  20% { opacity: 1; transform: translate(-50%, -8px) scale(1.14); }
+  80% { opacity: 1; transform: translate(-50%, -18px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -28px) scale(0.92); }
+}
+
+.animate-float-badge {
+  animation: floatBadgeUp 680ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes scoreSlamPop {
+  0% { opacity: 0; transform: scale(0.55) translateY(14px); }
+  25% { opacity: 1; transform: scale(1.18) translateY(-4px); }
+  75% { opacity: 1; transform: scale(1) translateY(-10px); }
+  100% { opacity: 0; transform: scale(0.9) translateY(-28px); }
+}
+
+.animate-score-slam {
+  animation: scoreSlamPop 920ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes screenImpactShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-4px, 3px, 0) rotate(-0.3deg); }
+  40% { transform: translate3d(4px, -3px, 0) rotate(0.3deg); }
+  60% { transform: translate3d(-3px, -2px, 0) rotate(-0.2deg); }
+  80% { transform: translate3d(3px, 2px, 0) rotate(0.2deg); }
+}
+
+.animate-screen-shake {
+  animation: screenImpactShake 240ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes cardDealPop {
+  0% { opacity: 0; transform: translateY(18px) scale(0.9); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.animate-card-enter {
+  animation: cardDealPop 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes cardIdleFloat {
+  0%, 100% { transform: translateY(0px) rotate(-0.6deg); }
+  50% { transform: translateY(-4px) rotate(0.6deg); }
+}
+
+.animate-card-idle {
+  animation: cardIdleFloat 4.2s ease-in-out infinite;
+}
+
+/* CRT Scanline + subtle RGB phosphor & curved bezel vignette */
+.crt-scanlines {
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0) 50%,
+      rgba(0, 0, 0, 0.2) 50%
+    ),
+    linear-gradient(
+      to right,
+      rgba(255, 0, 0, 0.03),
+      rgba(0, 255, 0, 0.015),
+      rgba(0, 100, 255, 0.03)
+    );
+  background-size: 100% 3px, 4px 100%;
+}
+
+.crt-vignette {
+  background: radial-gradient(ellipse at center, transparent 58%, rgba(0, 0, 0, 0.42) 86%, rgba(0, 0, 0, 0.78) 100%);
+  box-shadow: inset 0 0 42px rgba(0, 0, 0, 0.65);
+}
+
+/* Authentic Balatro beveled slate HUD panel */
+.balatro-panel {
+  background-color: #2c353d;
+  border: 4px solid #4e5e6e;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.45),
+    0 6px 0 rgba(0, 0, 0, 0.55);
+}
+
+.balatro-well {
+  background-color: #1b2229;
+  border: 2px solid #2b3540;
+  box-shadow:
+    inset 0 3px 6px rgba(0, 0, 0, 0.62),
+    0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+@keyframes hudBoxPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.1) rotate(-1.5deg); }
+  100% { transform: scale(1); }
+}
+
+.animate-hud-pop {
+  animation: hudBoxPop 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Shop neon marquee pulse */
+@keyframes shopNeon {
+  0%, 100% {
+    text-shadow: 0 0 8px rgba(254, 95, 85, 0.8), 0 0 18px rgba(245, 197, 66, 0.45), 0 3px 0 #7f1d1d;
+  }
+  50% {
+    text-shadow: 0 0 14px rgba(254, 95, 85, 1), 0 0 28px rgba(245, 197, 66, 0.75), 0 3px 0 #7f1d1d;
+  }
+}
+
+.balatro-shop-neon {
+  animation: shopNeon 2.4s ease-in-out infinite;
+}
+
+/* Enhancement subtle card textures */
+.enh-steel {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.08) 0px,
+    rgba(255, 255, 255, 0.08) 4px,
+    rgba(15, 23, 42, 0.08) 4px,
+    rgba(15, 23, 42, 0.08) 8px
+  );
+}
+
+.enh-glass {
+  background-image: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(186, 230, 253, 0.3) 45%,
+    rgba(255, 255, 255, 0.6) 50%,
+    rgba(125, 211, 252, 0.25) 100%
+  );
+}
+
+/* Custom sleek scrollbars for modals */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 28, 0.4);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edition-foil,
+  .edition-holo,
+  .edition-polychrome,
+  .animate-card-idle,
+  .balatro-flame-blue,
+  .balatro-flame-red,
+  .animate-screen-shake,
+  .balatro-shop-neon {
+    animation: none !important;
+  }
+}

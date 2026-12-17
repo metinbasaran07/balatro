@@ -24,7 +24,7 @@ interface LeftSidebarProps {
   onOpenOptions: () => void;
 }
 
-const PokerChipGlyph: React.FC<{ className?: string; variant?: 'white' | 'red' | 'blue' }> = ({
+export const PokerChipGlyph: React.FC<{ className?: string; variant?: 'white' | 'red' | 'blue' }> = ({
   className = 'w-5 h-5 shrink-0',
   variant = 'white',
 }) => {
@@ -175,7 +175,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             {lang === 'tr' ? `Ante ${state.ante}` : 'next Blind'}
           </div>
         </div>
-      ) : (
+      ) : state.screen === 'CASH_OUT' || state.screen === 'VICTORY' ? null : (
         <div className="flex flex-col gap-1.5">
           {/* Top Blind Title Pill */}
           <div
@@ -241,6 +241,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       {/* Round Score */}
       <div
         className={`bg-[#222a32] border-2 border-[#161c21] rounded-xl px-2.5 py-2 flex items-center justify-between gap-2.5 transition-all ${
+          state.screen === 'CASH_OUT' || state.screen === 'VICTORY' ? 'mt-auto' : ''
+        } ${
           isScoreCounting ? 'ring-2 ring-[#f5c542]/80' : ''
         }`}
       >
@@ -366,7 +368,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       </div>
 
       {/* Authentic Balatro Bottom 2-Column HUD Grid */}
-      <div className="mt-auto grid grid-cols-[96px_1fr] xl:grid-cols-[106px_1fr] gap-2.5 items-stretch">
+      <div
+        className={`grid grid-cols-[96px_1fr] xl:grid-cols-[106px_1fr] gap-2.5 items-stretch ${
+          state.screen === 'CASH_OUT' || state.screen === 'VICTORY' ? '' : 'mt-auto'
+        }`}
+      >
         {/* Left column: Run Info + Options (exact 2-button Balatro symmetry) */}
         <div className="flex flex-col gap-2.5">
           <button

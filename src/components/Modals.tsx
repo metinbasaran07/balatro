@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { PLANET_DEFS, SPECTRAL_DEFS, TAROT_DEFS } from '../data/consumables';
-import { JOKER_DEFS } from '../data/jokers';
+import { JOKER_DEFS, JOKER_MAP } from '../data/jokers';
 import {
   BOSS_BLIND_DEFS,
   BOSS_BLIND_MAP,
@@ -1159,7 +1159,35 @@ export const OptionsModal: React.FC<{
   );
 };
 
-/* 6. GAME OVER / VICTORY MODAL */
+/* 6. GAME OVER / VICTORY MODAL (Authentic Balatro 2-Column Layout inside Center Workspace) */
+const JIMBO_LOSS_QUIPS_EN = [
+  "Maybe Go Fish is more our speed...",
+  'We folded like a cheap suit!',
+  'Time for us to cash in our chips...',
+  "Looks like the joke's on us!",
+  'What a flop!',
+];
+
+const JIMBO_LOSS_QUIPS_TR = [
+  'Belki Pişti bizim için daha uygundur...',
+  'Ucuz bir takım gibi pas geçtik!',
+  'Fişlerimizi bozdurma vakti geldi...',
+  'Görünüşe göre şaka bize patladı!',
+  'Ne talihsiz bir eldi!',
+];
+
+const JIMBO_WIN_QUIPS_EN = [
+  "You're a Winner!",
+  'You really know how to play your cards right!',
+  'Ace job!',
+];
+
+const JIMBO_WIN_QUIPS_TR = [
+  'Kazanan sensin!',
+  'Kartlarını gerçekten çok iyi oynadın!',
+  'As gibi iş çıkardın!',
+];
+
 export const EndScreenModal: React.FC<{
   state: RunState;
   lang: 'en' | 'tr';
@@ -1169,72 +1197,277 @@ export const EndScreenModal: React.FC<{
   onMainMenu: () => void;
 }> = ({ state, lang, isVictory, onContinueEndless, onNewRun, onMainMenu }) => {
   const t = UI_TEXT[lang];
-  return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-6 balatro-shadow text-center flex flex-col gap-4">
-        <h2
-          className={`font-display font-bold text-4xl tracking-wider ${
-            isVictory ? 'text-[#f5c542]' : 'text-[#fe5f55]'
-          }`}
-        >
-          {isVictory ? t.victory : t.gameOver}
-        </h2>
+  const [peeking, setPeeking] = useState(false);
+  const [copiedSeed, setCopiedSeed] = useState(false);
 
-        <div className="bg-[#11161c] rounded-xl p-4 border border-slate-700 flex flex-col gap-2 text-sm">
-          <div className="flex justify-between">
-            <span className="text-slate-400">{t.ante}</span>
-            <span className="font-mono-num font-bold text-amber-300">{state.ante}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-slate-400">{t.round}</span>
-            <span className="font-mono-num font-bold text-white">{state.round}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-slate-400">{t.bestHand}</span>
-            <span className="font-mono-num font-bold text-[#009dff]">
-              {formatBalatroNumber(state.stats.bestHandScore)} ({state.stats.bestHandName})
-            </span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-slate-400">{t.handsPlayed}</span>
-            <span className="font-mono-num font-bold text-white">{state.stats.handsPlayed}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-slate-400">{t.blindsCleared}</span>
-            <span className="font-mono-num font-bold text-white">{state.stats.blindsDefeated}</span>
-          </div>
-          <div className="flex justify-between border-t border-slate-700 pt-2 mt-1">
-            <span className="text-slate-400">{t.seed}</span>
-            <span className="font-mono-num font-bold text-slate-200">{state.seed}</span>
-          </div>
-        </div>
+  const seedHash = state.seed.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), state.round * 13);
+  const quipPool = isVictory
+    ? lang === 'tr'
+      ? JIMBO_WIN_QUIPS_TR
+      : JIMBO_WIN_QUIPS_EN
+    : lang === 'tr'
+      ? JIMBO_LOSS_QUIPS_TR
+      : JIMBO_LOSS_QUIPS_EN;
+  const quip = quipPool[Math.abs(seedHash) % quipPool.length];
 
-        <div className="flex flex-col gap-2.5">
-          {isVictory && onContinueEndless && (
-            <button
-              type="button"
-              onClick={onContinueEndless}
-              className="w-full py-3 rounded-xl bg-[#a855f7] text-white font-display font-bold text-base uppercase balatro-btn cursor-pointer"
-            >
-              {t.endlessMode}
-            </button>
-          )}
+  const boss = state.blindIndex === 2 ? BOSS_BLIND_MAP[state.bossBlindId] : null;
+  const blindName =
+    state.blindIndex === 0
+      ? t.smallBlind
+      : state.blindIndex === 1
+        ? t.bigBlind
+        : boss
+          ? lang === 'tr'
+            ? boss.nameTr
+            : boss.name
+          : t.bossBlind;
+
+  const deckDef = DECK_DEFS.find((d) => d.id === state.deckId) ?? DECK_DEFS[0];
+  const stakeDef = STAKE_DEFS.find((s) => s.id === state.stakeId) ?? STAKE_DEFS[0];
+  const jimboDef = JOKER_MAP['joker'] ?? JOKER_DEFS[0];
+
+  const mostPlayedCount = state.handLevels[state.mostPlayedHand]?.timesPlayed ?? 0;
+  const mostPlayedLabel =
+    lang === 'tr' ? POKER_HAND_NAMES_TR[state.mostPlayedHand] ?? state.mostPlayedHand : state.mostPlayedHand;
+  const bestHandLabel = state.stats.bestHandName && state.stats.bestHandName !== '-' ? state.stats.bestHandName : '—';
+  const cardsPlayedCount = state.stats.cardsPlayed ?? state.stats.handsPlayed;
+  const cardsPurchasedCount = state.stats.cardsPurchased ?? state.stats.jokersBought;
+
+  const handleCopySeed = () => {
+    try {
+      void navigator.clipboard?.writeText(state.seed);
+      setCopiedSeed(true);
+      window.setTimeout(() => setCopiedSeed(false), 1600);
+    } catch {
+      // ignore clipboard restriction
+    }
+  };
+
+  if (peeking) {
+    return (
+      <div className="absolute inset-x-0 top-2 z-30 flex justify-center px-3 pointer-events-none">
+        <div className="pointer-events-auto balatro-panel rounded-2xl px-3.5 py-2 flex items-center gap-3">
+          <span
+            className={`font-display font-extrabold text-base sm:text-lg tracking-wider uppercase balatro-text-shadow ${
+              isVictory ? 'text-[#f5c542]' : 'text-[#fe5f55]'
+            }`}
+          >
+            {isVictory ? t.victory : t.gameOver}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPeeking(false)}
+            className="px-3 py-1.5 rounded-xl bg-[#009dff] text-white font-display font-bold text-xs sm:text-sm uppercase balatro-btn shadow-[0_3px_0_#005b99] cursor-pointer"
+          >
+            {t.showResults}
+          </button>
           <button
             type="button"
             onClick={onNewRun}
-            className="w-full py-3 rounded-xl bg-[#009dff] text-white font-display font-bold text-base uppercase balatro-btn cursor-pointer"
+            className="px-3 py-1.5 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-xs sm:text-sm uppercase balatro-btn shadow-[0_3px_0_#991b1b] cursor-pointer"
           >
             {t.newRunBtn}
           </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="absolute inset-0 z-30 flex items-center justify-center p-2 sm:p-3 pointer-events-none">
+      <div
+        className={`pointer-events-auto w-full max-w-[660px] balatro-panel rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3 max-h-full overflow-y-auto animate-panel-slide-up ${
+          isVictory ? '!border-[#f5c542]' : '!border-[#fe5f55]'
+        }`}
+      >
+        {/* Top Banner: Authentic Balatro GAME OVER / YOU WIN! Header */}
+        <div className="relative flex items-center justify-center">
+          <div
+            className={`w-full rounded-xl py-2 px-10 text-center border-2 ${
+              isVictory
+                ? 'bg-gradient-to-r from-[#d97706] via-[#f5c542] to-[#d97706] border-[#fef08a] shadow-[0_4px_0_#92400e]'
+                : 'bg-[#fe5f55] border-[#fca5a5]/70 shadow-[0_4px_0_#991b1b]'
+            }`}
+          >
+            <h2 className="font-display font-extrabold text-3xl sm:text-4xl tracking-wider text-white uppercase balatro-text-shadow leading-none">
+              {isVictory ? t.victory : t.gameOver}
+            </h2>
+          </div>
+
           <button
             type="button"
-            onClick={onMainMenu}
-            className="w-full py-2.5 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-sm uppercase balatro-btn cursor-pointer"
+            onClick={() => setPeeking(true)}
+            className="absolute right-2 px-2.5 py-1 rounded-lg bg-[#1b2229]/95 hover:bg-[#33404d] border border-slate-500/80 text-slate-100 font-display font-bold text-[11px] sm:text-xs uppercase balatro-btn cursor-pointer"
           >
-            {t.mainMenu}
+            {t.viewBoard}
           </button>
+        </div>
+
+        {/* 2-Column Original Balatro Body: Left Jimbo + Buttons, Right Stat Rows */}
+        <div className="grid grid-cols-1 md:grid-cols-[196px_1fr] gap-3.5 items-stretch">
+          {/* LEFT COLUMN: Speech Bubble + Jimbo + Action Buttons */}
+          <div className="flex flex-col items-center justify-between gap-2.5">
+            <div className="w-full flex flex-col items-center gap-2.5">
+              {/* Comic Speech Bubble pointing down at Jimbo */}
+              <div className="relative w-full bg-[#f8fafc] text-[#111827] rounded-xl px-3 py-2 border-2 border-[#cbd5e1] shadow-[0_3px_0_rgba(0,0,0,0.45)] text-center">
+                <p className="font-display font-bold text-sm leading-snug text-[#1e293b]">
+                  “{quip}”
+                </p>
+                <span
+                  className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-3 h-3 bg-[#f8fafc] border-r-2 border-b-2 border-[#cbd5e1] rotate-45"
+                  aria-hidden="true"
+                />
+              </div>
+
+              {/* Jimbo Joker Card */}
+              <div className="w-20 sm:w-24 aspect-[71/95] rounded-lg border-2 border-white bg-[#f8fafc] p-0.5 shadow-[0_6px_0_rgba(0,0,0,0.55)] overflow-hidden animate-card-idle">
+                <JokerSpriteImage def={jimboDef} className="w-full h-full object-contain" />
+              </div>
+            </div>
+
+            {/* Stacked Action Buttons */}
+            <div className="w-full flex flex-col gap-2 mt-auto">
+              {isVictory && onContinueEndless && (
+                <button
+                  type="button"
+                  onClick={onContinueEndless}
+                  className="w-full py-2.5 rounded-xl bg-[#a855f7] text-white font-display font-bold text-base uppercase balatro-btn shadow-[0_4px_0_#6b21a8] cursor-pointer"
+                >
+                  {t.endlessMode}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onNewRun}
+                className="w-full py-2.5 rounded-xl bg-[#009dff] text-white font-display font-bold text-base uppercase balatro-btn shadow-[0_4px_0_#005b99] cursor-pointer"
+              >
+                {t.newRunBtn}
+              </button>
+              <button
+                type="button"
+                onClick={onMainMenu}
+                className="w-full py-2 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-sm uppercase balatro-btn shadow-[0_4px_0_#991b1b] cursor-pointer"
+              >
+                {t.mainMenu}
+              </button>
+            </div>
+          </div>
+
+          {/* RIGHT COLUMN: Authentic Balatro Horizontal Stat Rows */}
+          <div className="flex flex-col gap-1.5 justify-between text-xs sm:text-sm">
+            {/* Best Hand */}
+            <div className="balatro-well rounded-xl px-3 py-1.5 flex items-center justify-between gap-2">
+              <span className="text-slate-300 font-display font-bold">{t.bestHand}</span>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs text-slate-400 truncate max-w-[100px]">{bestHandLabel}</span>
+                <span className="px-2 py-0.5 rounded-md bg-[#009dff]/25 border border-[#009dff]/60 font-mono-num font-extrabold text-[#38bdf8]">
+                  {formatBalatroNumber(state.stats.bestHandScore)}
+                </span>
+              </div>
+            </div>
+
+            {/* Most Played Hand */}
+            <div className="balatro-well rounded-xl px-3 py-1.5 flex items-center justify-between gap-2">
+              <span className="text-slate-300 font-display font-bold">{t.mostPlayedHand}</span>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-display font-bold text-amber-300 truncate">{mostPlayedLabel}</span>
+                <span className="px-1.5 py-0.5 rounded-md bg-[#2c353d] font-mono-num font-bold text-xs text-slate-200">
+                  ({mostPlayedCount})
+                </span>
+              </div>
+            </div>
+
+            {/* Cards Played & Cards Discarded */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className="balatro-well rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1">
+                <span className="text-slate-400 truncate">{t.cardsPlayed}</span>
+                <span className="font-mono-num font-bold text-white">{cardsPlayedCount}</span>
+              </div>
+              <div className="balatro-well rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1">
+                <span className="text-slate-400 truncate">{t.cardsDiscarded}</span>
+                <span className="font-mono-num font-bold text-white">{state.stats.cardsDiscarded}</span>
+              </div>
+            </div>
+
+            {/* Cards Purchased & Times Reroll */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className="balatro-well rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1">
+                <span className="text-slate-400 truncate">{t.cardsPurchased}</span>
+                <span className="font-mono-num font-bold text-white">{cardsPurchasedCount}</span>
+              </div>
+              <div className="balatro-well rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1">
+                <span className="text-slate-400 truncate">{t.timesReroll}</span>
+                <span className="font-mono-num font-bold text-white">{state.stats.rerollsUsed}</span>
+              </div>
+            </div>
+
+            {/* Ante & Round */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className="balatro-well rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1">
+                <span className="text-slate-400">{t.ante}</span>
+                <span className="font-mono-num font-bold text-amber-300">{state.ante}</span>
+              </div>
+              <div className="balatro-well rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1">
+                <span className="text-slate-400">{t.round}</span>
+                <span className="font-mono-num font-bold text-amber-300">{state.round}</span>
+              </div>
+            </div>
+
+            {/* Defeated By (Loss) OR Deck & Stake (Victory) */}
+            {!isVictory ? (
+              <div className="balatro-well rounded-xl px-3 py-1.5 flex items-center justify-between gap-2">
+                <span className="font-display font-bold text-rose-300 shrink-0">{t.defeatedBy}</span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <BlindChipSprite
+                    blindIndex={state.blindIndex}
+                    bossBlindId={state.bossBlindId}
+                    className="w-7 h-7 object-contain shrink-0 drop-shadow-[0_2px_3px_rgba(0,0,0,0.75)]"
+                  />
+                  <div className="text-right min-w-0">
+                    <div className="font-display font-bold text-sm text-white leading-tight truncate">
+                      {blindName}
+                    </div>
+                    <div className="font-mono-num text-[11px] text-rose-300 leading-tight">
+                      {formatBalatroNumber(state.roundScore)} / {formatBalatroNumber(state.targetScore)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="balatro-well rounded-xl px-3 py-1.5 flex items-center justify-between gap-2">
+                <span className="font-display font-bold text-[#f5c542] shrink-0">{t.ante8Cleared}</span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-6 h-8 shrink-0 rounded overflow-hidden shadow">
+                    <DeckSprite deckId={state.deckId} className="w-full h-full object-contain" />
+                  </div>
+                  <StakeChipSprite stakeId={state.stakeId} className="w-6 h-6 object-contain shrink-0" />
+                  <span className="font-display font-bold text-xs sm:text-sm text-white truncate">
+                    {lang === 'tr' ? deckDef.nameTr : deckDef.name} · {lang === 'tr' ? stakeDef.nameTr : stakeDef.name}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Seed + Copy */}
+            <div className="balatro-well rounded-xl px-3 py-1.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-slate-400 font-display font-bold">{t.seed}</span>
+                <span className="font-mono-num font-bold text-white tracking-wider truncate">
+                  {state.seed}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopySeed}
+                className="px-2.5 py-0.5 rounded-lg bg-[#2c353d] hover:bg-[#3a4654] border border-slate-500/60 text-xs font-display font-bold text-amber-300 uppercase cursor-pointer shrink-0"
+              >
+                {copiedSeed ? t.copied : t.copySeed}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
   );
 };
+

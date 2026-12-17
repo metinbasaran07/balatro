@@ -247,7 +247,9 @@ export interface GameSettings {
 
 export interface RunStats {
   handsPlayed: number;
+  cardsPlayed?: number;
   cardsDiscarded: number;
+  cardsPurchased?: number;
   unusedDiscards?: number;
   bestHandScore: number;
   bestHandName: string;
@@ -323,6 +325,7 @@ export interface RunState {
 
   shopItems: ShopItem[];
   shopVoucherId: string | null;
+  shopExtraVoucherIds?: string[];
   anteVoucherSpawned?: boolean;
   shopPacks: BoosterPack[];
   rerollCost: number;

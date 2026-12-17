@@ -7,7 +7,7 @@ import {
   JokerCardView,
   VoucherCardView,
 } from './components/JokerCard';
-import { LeftSidebar } from './components/LeftSidebar';
+import { LeftSidebar, PokerChipGlyph } from './components/LeftSidebar';
 import {
   CollectionModal,
   DeckInspectorModal,
@@ -169,6 +169,8 @@ export default function App() {
   } | null>(null);
   const [handLevelUpNotice, setHandLevelUpNotice] = useState<{ handName: string; level: number } | null>(null);
   const [modifiedCardIds, setModifiedCardIds] = useState<Set<string>>(new Set());
+  const [isPackClosing, setIsPackClosing] = useState(false);
+  const [isLossSettling, setIsLossSettling] = useState(false);
 
   const toastTimerRef = useRef<number | null>(null);
   const scoringAbortRef = useRef(false);
@@ -178,6 +180,8 @@ export default function App() {
   const cloudUserRef = useRef<User | null>(cloudUser);
   const cloudSaveTimerRef = useRef<number | null>(null);
   const packBurstTimerRef = useRef<number | null>(null);
+  const packCloseTimerRef = useRef<number | null>(null);
+  const gameOverTimerRef = useRef<number | null>(null);
   const consumableFxTimerRef = useRef<number | null>(null);
   const handLevelTimerRef = useRef<number | null>(null);
   const modifiedCardsTimerRef = useRef<number | null>(null);
@@ -330,7 +334,7 @@ export default function App() {
       if (changedIds.size > 0) {
         setModifiedCardIds(changedIds);
         if (modifiedCardsTimerRef.current) window.clearTimeout(modifiedCardsTimerRef.current);
-        modifiedCardsTimerRef.current = window.setTimeout(() => setModifiedCardIds(new Set()), 900);
+        modifiedCardsTimerRef.current = window.setTimeout(() => setModifiedCardIds(new Set()), 1250);
       }
 
       setConsumableFx({ uid: nextUid('cfx'), defId, statusText, isNope });
@@ -379,7 +383,7 @@ export default function App() {
 
   useEffect(() => {
     if (!run) return;
-    if (run.screen === 'GAME_OVER') {
+    if (run.screen === 'GAME_OVER' || isLossSettling) {
       try {
         localStorage.removeItem(SAVE_KEY);
       } catch {
@@ -394,7 +398,7 @@ export default function App() {
     } catch {
       // ignore
     }
-  }, [run]);
+  }, [run, isLossSettling]);
 
   useEffect(() => {
     if (!run || run.screen !== 'PLAYING' || !isBossEffectActive(run) || run.bossBlindId !== 'cerulean_bell' || run.hand.length === 0) {
@@ -409,16 +413,18 @@ export default function App() {
     if (nextLocked !== ceruleanLockedId) {
       setCeruleanLockedId(nextLocked);
     }
-    if (!isScoring && !selectedCardIds.includes(nextLocked)) {
+    if (!isScoring && !isLossSettling && !selectedCardIds.includes(nextLocked)) {
       setSelectedCardIds((prev) =>
         prev.length >= 5 ? [nextLocked, ...prev.slice(0, 4)] : [nextLocked, ...prev]
       );
     }
-  }, [run, ceruleanLockedId, isScoring, selectedCardIds]);
+  }, [run, ceruleanLockedId, isScoring, isLossSettling, selectedCardIds]);
 
   useEffect(() => {
     return () => {
       scoringAbortRef.current = true;
+      if (packCloseTimerRef.current) window.clearTimeout(packCloseTimerRef.current);
+      if (gameOverTimerRef.current) window.clearTimeout(gameOverTimerRef.current);
       audio.stopMusic();
     };
   }, []);
@@ -426,6 +432,16 @@ export default function App() {
   const handleStartNewRun = (deckId: string, stakeId: string, seed: string) => {
     audio.buttonClick();
     scoringAbortRef.current = true;
+    if (packCloseTimerRef.current) {
+      window.clearTimeout(packCloseTimerRef.current);
+      packCloseTimerRef.current = null;
+    }
+    if (gameOverTimerRef.current) {
+      window.clearTimeout(gameOverTimerRef.current);
+      gameOverTimerRef.current = null;
+    }
+    setIsPackClosing(false);
+    setIsLossSettling(false);
     setIsScoring(false);
     setScoringPlayedCards([]);
     setScoringCardIdSet(new Set());
@@ -480,7 +496,7 @@ export default function App() {
   }, [run, selectedHandCards, crimsonDisabledUid]);
 
   const toggleCardSelection = (cardId: string) => {
-    if (isScoring) return;
+    if (!run || isScoring || isPackClosing || isLossSettling || (run.screen !== 'PLAYING' && !run.openPack)) return;
     if (cardId === ceruleanLockedId) {
       audio.nope();
       notify(t.ceruleanLocked);
@@ -498,7 +514,7 @@ export default function App() {
   };
 
   const deselectHandCards = () => {
-    if (isScoring) return;
+    if (!run || isScoring || isLossSettling || run.screen !== 'PLAYING') return;
     const minKeep = ceruleanLockedId ? 1 : 0;
     if (selectedCardIds.length <= minKeep) return;
     audio.cardDeselect();
@@ -588,7 +604,7 @@ export default function App() {
   };
 
   const handlePlayHand = async () => {
-    if (!run || isScoring || run.handsLeft <= 0 || selectedHandCards.length === 0) return;
+    if (!run || isScoring || isLossSettling || run.screen !== 'PLAYING' || run.handsLeft <= 0 || selectedHandCards.length === 0) return;
     const disallowedReason = getDisallowedHandReason();
     const isDisallowedHand = disallowedReason !== null;
     if (isDisallowedHand) {
@@ -931,6 +947,7 @@ export default function App() {
       stats: {
         ...run.stats,
         handsPlayed: run.stats.handsPlayed + 1,
+        cardsPlayed: (run.stats.cardsPlayed ?? 0) + played.length,
         cardsDiscarded: run.stats.cardsDiscarded + hookDiscarded.length,
         bestHandScore: Math.max(run.stats.bestHandScore, result.totalScore),
         bestHandName:
@@ -980,15 +997,31 @@ export default function App() {
         return;
       }
 
-      audio.gameOver();
-      const lostState: RunState = {
+      const settledState: RunState = {
         ...baseStateForDraw,
         hand: nextHand,
         discardPile: nextDiscard,
+      };
+      const lostState: RunState = {
+        ...settledState,
         screen: 'GAME_OVER',
       };
-      setRun(lostState);
+      setIsLossSettling(true);
+      setRun(settledState);
       recordProgress({ ...handProgressPayload, state: lostState, runLost: true });
+
+      const settleMs = Math.max(480, Math.round(850 / settings.gameSpeed));
+      if (gameOverTimerRef.current) window.clearTimeout(gameOverTimerRef.current);
+      gameOverTimerRef.current = window.setTimeout(() => {
+        gameOverTimerRef.current = null;
+        audio.gameOver();
+        setIsLossSettling(false);
+        setRun((prev) =>
+          prev && prev.screen === 'PLAYING' && prev.handsLeft <= 0
+            ? { ...prev, screen: 'GAME_OVER' }
+            : prev
+        );
+      }, settleMs);
       return;
     }
 
@@ -1013,7 +1046,7 @@ export default function App() {
   };
 
   const handleDiscard = () => {
-    if (!run || isScoring || run.discardsLeft <= 0 || selectedCardIds.length === 0) return;
+    if (!run || isScoring || isLossSettling || run.screen !== 'PLAYING' || run.discardsLeft <= 0 || selectedCardIds.length === 0) return;
     audio.cardDeal();
 
     const rng = new SeededRNG(run.rngState);
@@ -1208,7 +1241,7 @@ export default function App() {
   };
 
   const handleSort = (mode: 'rank' | 'suit') => {
-    if (!run) return;
+    if (!run || isScoring || isLossSettling || (run.screen !== 'PLAYING' && !run.openPack)) return;
     audio.buttonClick();
     setRun({
       ...run,
@@ -1409,7 +1442,7 @@ export default function App() {
     };
 
     if (run.blindIndex === 2 && run.ante === 8 && !run.endlessMode) {
-      const victoryState: RunState = { ...afterMoney, screen: 'VICTORY' };
+      const victoryState: RunState = { ...run, money: run.money + gained, screen: 'VICTORY' };
       setRun(victoryState);
       recordProgress({
         state: victoryState,
@@ -1464,8 +1497,7 @@ export default function App() {
         bossRerolledThisAnte: false,
         bossDisabledThisRound: false,
         skippedBlindsThisAnte: [],
-        shopVoucherId: null,
-        anteVoucherSpawned: false,
+        shopExtraVoucherIds: [],
         consumables: nextConsumables,
         fullDeck: cleanedDeck,
         hand: [],
@@ -1483,6 +1515,7 @@ export default function App() {
         screen: 'BLIND_SELECT',
         blindIndex: nextIdx,
         bossDisabledThisRound: false,
+        shopExtraVoucherIds: [],
         consumables: nextConsumables,
         hand: [],
         drawPile: [],
@@ -1542,7 +1575,11 @@ export default function App() {
         jokers: nextJokers,
         maxJokersHeld: Math.max(run.maxJokersHeld ?? 0, nextJokers.length),
         shopItems: run.shopItems.map((s) => (s.uid === item.uid ? { ...s, sold: true } : s)),
-        stats: { ...run.stats, jokersBought: run.stats.jokersBought + 1 },
+        stats: {
+          ...run.stats,
+          jokersBought: run.stats.jokersBought + 1,
+          cardsPurchased: (run.stats.cardsPurchased ?? 0) + 1,
+        },
       };
       setRun(nextState);
       recordProgress({
@@ -1568,6 +1605,10 @@ export default function App() {
         const nextState: RunState = {
           ...res.nextState,
           shopItems: res.nextState.shopItems.map((s) => (s.uid === item.uid ? { ...s, sold: true } : s)),
+          stats: {
+            ...res.nextState.stats,
+            cardsPurchased: (res.nextState.stats.cardsPurchased ?? 0) + 1,
+          },
         };
         setRun(nextState);
         triggerConsumableFx(item.consumable.defId, run, nextState, res.message);
@@ -1595,6 +1636,10 @@ export default function App() {
         money: run.money - item.cost,
         consumables: [...run.consumables, item.consumable],
         shopItems: run.shopItems.map((s) => (s.uid === item.uid ? { ...s, sold: true } : s)),
+        stats: {
+          ...run.stats,
+          cardsPurchased: (run.stats.cardsPurchased ?? 0) + 1,
+        },
       };
       setRun(nextState);
       recordProgress({
@@ -1616,6 +1661,10 @@ export default function App() {
           !j.debuffed && j.defId === 'hologram' ? { ...j, stateValue: Number((j.stateValue + 0.25).toFixed(2)) } : j
         ),
         shopItems: run.shopItems.map((s) => (s.uid === item.uid ? { ...s, sold: true } : s)),
+        stats: {
+          ...run.stats,
+          cardsPurchased: (run.stats.cardsPurchased ?? 0) + 1,
+        },
       };
       setRun(nextState);
       recordProgress({
@@ -1626,15 +1675,31 @@ export default function App() {
     }
   };
 
-  const handleBuyVoucher = () => {
-    if (!run || !run.shopVoucherId) return;
-    const v = VOUCHER_MAP[run.shopVoucherId];
+  const handleBuyVoucher = (targetVoucherId?: string) => {
+    if (!run) return;
+    const voucherIdToBuy = targetVoucherId ?? run.shopVoucherId;
+    if (!voucherIdToBuy) return;
+    const v = VOUCHER_MAP[voucherIdToBuy];
     if (!v) return;
     const discount = getShopDiscountFactor(run.vouchers);
     const vCost = discount < 1 ? Math.max(1, Math.floor(v.cost * discount)) : v.cost;
     if (run.money - vCost < getMinMoney(run)) return;
     audio.coin();
-    const afterVoucher = applyVoucherEffect({ ...run, money: run.money - vCost, shopVoucherId: null }, v.id);
+    const isMainVoucher = run.shopVoucherId === voucherIdToBuy;
+    const nextExtraVouchers = (run.shopExtraVoucherIds ?? []).filter((id) => id !== voucherIdToBuy);
+    const afterVoucher = applyVoucherEffect(
+      {
+        ...run,
+        money: run.money - vCost,
+        shopVoucherId: isMainVoucher ? null : run.shopVoucherId,
+        shopExtraVoucherIds: nextExtraVouchers,
+        stats: {
+          ...run.stats,
+          cardsPurchased: (run.stats.cardsPurchased ?? 0) + 1,
+        },
+      },
+      v.id
+    );
     setRun(afterVoucher);
     recordProgress({
       state: afterVoucher,
@@ -1657,6 +1722,10 @@ export default function App() {
       shopPacks: run.shopPacks.filter((p) => p.uid !== pack.uid),
       openPack,
       hand,
+      stats: {
+        ...withHal.stats,
+        cardsPurchased: (withHal.stats.cardsPurchased ?? 0) + 1,
+      },
     };
     setSelectedCardIds([]);
     setRun(nextState);
@@ -1665,7 +1734,7 @@ export default function App() {
   };
 
   const handlePickPackOption = (optionUid: string) => {
-    if (!run || !run.openPack) return;
+    if (!run || !run.openPack || isPackClosing) return;
     const opt = run.openPack.options.find((o) => o.uid === optionUid);
     if (!opt || opt.taken) return;
 
@@ -1704,7 +1773,9 @@ export default function App() {
     }
 
     const remainingPicks = nextState.openPack!.picksRemaining - 1;
-    if (remainingPicks <= 0) {
+    const shouldDelayClose = remainingPicks <= 0 && opt.type === 'consumable';
+
+    if (remainingPicks <= 0 && !shouldDelayClose) {
       const prevPackUid = run.openPack.pack.uid;
       nextState = advancePackQueue(nextState);
       if (nextState.openPack && nextState.openPack.pack.uid !== prevPackUid) {
@@ -1713,12 +1784,13 @@ export default function App() {
     } else {
       nextState.openPack = {
         ...nextState.openPack!,
-        picksRemaining: remainingPicks,
+        picksRemaining: Math.max(0, remainingPicks),
         options: nextState.openPack!.options.map((o) =>
           o.uid === optionUid ? { ...o, taken: true } : o
         ),
       };
     }
+
     setRun(nextState);
     recordProgress({
       state: nextState,
@@ -1726,10 +1798,29 @@ export default function App() {
       planetUsed: usedPlanet,
       effectiveHandSize: getEffectiveHandSize(nextState),
     });
+
+    if (shouldDelayClose) {
+      setIsPackClosing(true);
+      if (packCloseTimerRef.current) window.clearTimeout(packCloseTimerRef.current);
+      const revealMs = Math.max(600, Math.round(1250 / settings.gameSpeed));
+      packCloseTimerRef.current = window.setTimeout(() => {
+        packCloseTimerRef.current = null;
+        setIsPackClosing(false);
+        setRun((current) => {
+          if (!current || !current.openPack) return current;
+          const prevPackUid = current.openPack.pack.uid;
+          const advanced = advancePackQueue(current);
+          if (advanced.openPack && advanced.openPack.pack.uid !== prevPackUid) {
+            triggerPackBurst(advanced.openPack.pack);
+          }
+          return advanced;
+        });
+      }, revealMs);
+    }
   };
 
   const handleSkipPack = () => {
-    if (!run || !run.openPack) return;
+    if (!run || !run.openPack || isPackClosing) return;
     audio.buttonClick();
     const prevPackUid = run.openPack.pack.uid;
     const nextJokers = run.jokers.map((j) =>
@@ -1744,7 +1835,7 @@ export default function App() {
   };
 
   const handleSellJoker = (uid: string) => {
-    if (!run || isScoring) return;
+    if (!run || isScoring || isLossSettling || run.screen === 'GAME_OVER' || run.screen === 'VICTORY') return;
     const j = run.jokers.find((jk) => jk.uid === uid);
     if (!j || j.eternal) return;
     audio.coin();
@@ -1836,7 +1927,7 @@ export default function App() {
   };
 
   const handleMoveJoker = (uid: string, dir: -1 | 1) => {
-    if (!run || isScoring) return;
+    if (!run || isScoring || isLossSettling || run.screen === 'GAME_OVER' || run.screen === 'VICTORY') return;
     const idx = run.jokers.findIndex((j) => j.uid === uid);
     const target = idx + dir;
     if (idx < 0 || target < 0 || target >= run.jokers.length) return;
@@ -1847,7 +1938,7 @@ export default function App() {
   };
 
   const handleReorderJoker = (fromIdx: number, toIdx: number) => {
-    if (!run || isScoring || fromIdx === toIdx) return;
+    if (!run || isScoring || isLossSettling || run.screen === 'GAME_OVER' || run.screen === 'VICTORY' || fromIdx === toIdx) return;
     if (fromIdx < 0 || toIdx < 0 || fromIdx >= run.jokers.length || toIdx >= run.jokers.length) return;
     audio.cardSelect(1);
     const copy = [...run.jokers];
@@ -1857,7 +1948,7 @@ export default function App() {
   };
 
   const handleReorderHandCard = (fromIdx: number, toIdx: number) => {
-    if (!run || isScoring || fromIdx === toIdx) return;
+    if (!run || isScoring || isLossSettling || (run.screen !== 'PLAYING' && !run.openPack) || fromIdx === toIdx) return;
     if (fromIdx < 0 || toIdx < 0 || fromIdx >= run.hand.length || toIdx >= run.hand.length) return;
     audio.cardSelect(1);
     const copy = [...run.hand];
@@ -1867,7 +1958,7 @@ export default function App() {
   };
 
   const handleUseConsumable = (uid: string) => {
-    if (!run || isScoring) return;
+    if (!run || isScoring || isLossSettling || run.screen === 'GAME_OVER' || run.screen === 'VICTORY') return;
     const item = run.consumables.find((c) => c.uid === uid);
     if (!item) return;
     const def = CONSUMABLE_MAP[item.defId];
@@ -1904,7 +1995,7 @@ export default function App() {
   };
 
   const handleSellConsumable = (uid: string) => {
-    if (!run || isScoring) return;
+    if (!run || isScoring || isLossSettling || run.screen === 'GAME_OVER' || run.screen === 'VICTORY') return;
     const item = run.consumables.find((c) => c.uid === uid);
     if (!item) return;
     const sellVal = getConsumableSellValue(item);
@@ -2192,7 +2283,11 @@ export default function App() {
                     sellValue={getJokerSellValue(j)}
                     selected={selectedJokerUid === j.uid}
                     onSelect={() =>
-                      !isScoring && setSelectedJokerUid((prev) => (prev === j.uid ? null : j.uid))
+                      !isScoring &&
+                      !isLossSettling &&
+                      run.screen !== 'GAME_OVER' &&
+                      run.screen !== 'VICTORY' &&
+                      setSelectedJokerUid((prev) => (prev === j.uid ? null : j.uid))
                     }
                     onSell={() => handleSellJoker(j.uid)}
                     onMoveLeft={() => handleMoveJoker(j.uid, -1)}
@@ -2205,7 +2300,7 @@ export default function App() {
                         : null
                     }
                     disabled={crimsonDisabledUid === j.uid}
-                    draggable={!isScoring && run.jokers.length > 1}
+                    draggable={!isScoring && !isLossSettling && run.screen !== 'GAME_OVER' && run.screen !== 'VICTORY' && run.jokers.length > 1}
                     onDragStart={() => {
                       dragJokerIdxRef.current = jIdx;
                     }}
@@ -2245,6 +2340,9 @@ export default function App() {
                     selected={selectedConsumableUid === c.uid}
                     onSelect={() =>
                       !isScoring &&
+                      !isLossSettling &&
+                      run.screen !== 'GAME_OVER' &&
+                      run.screen !== 'VICTORY' &&
                       setSelectedConsumableUid((prev) => (prev === c.uid ? null : c.uid))
                     }
                     onUse={() => handleUseConsumable(c.uid)}
@@ -2269,7 +2367,8 @@ export default function App() {
         </div>
 
         {/* CENTER WORKSPACE */}
-        {!run.openPack && run.screen === 'BLIND_SELECT' && (
+        <div className="flex-1 flex flex-col justify-between min-h-0 relative">
+          {!run.openPack && run.screen === 'BLIND_SELECT' && (
           <div className="flex-1 flex items-center justify-center py-2">
             <div className="w-full max-w-5xl bg-[#222a33]/85 border-4 border-[#3a4754] rounded-2xl p-4 balatro-shadow grid grid-cols-3 gap-4 items-stretch">
               {([0, 1, 2] as const).map((idx) => {
@@ -2422,7 +2521,7 @@ export default function App() {
           </div>
         )}
 
-        {!run.openPack && run.screen === 'PLAYING' && (
+        {!run.openPack && (run.screen === 'PLAYING' || run.screen === 'GAME_OVER') && (
           <>
             <div className="flex-1 flex items-center justify-center relative">
               {scoreSlam !== null && (
@@ -2499,6 +2598,7 @@ export default function App() {
                           : n >= 7
                             ? '-space-x-1.5'
                             : 'gap-2';
+                  const handLocked = isScoring || isLossSettling || run.screen !== 'PLAYING';
                   return (
                     <>
                       <div className={`flex items-center justify-center ${spacingClass} px-2 pt-4 pb-1 min-h-[146px] xl:min-h-[172px]`}>
@@ -2526,7 +2626,7 @@ export default function App() {
                               fanAngle={fanAngle}
                               fanOffsetY={fanOffsetY}
                               lang={lang}
-                              draggable={!isScoring && visibleHand.length > 1}
+                              draggable={!handLocked && visibleHand.length > 1}
                               onDragStart={() => {
                                 dragHandIdxRef.current = i;
                               }}
@@ -2558,7 +2658,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handlePlayHand}
-                    disabled={isScoring || selectedHandCards.length === 0 || run.handsLeft <= 0}
+                    disabled={isScoring || isLossSettling || run.screen !== 'PLAYING' || selectedHandCards.length === 0 || run.handsLeft <= 0}
                     className="min-w-[144px] xl:min-w-[174px] px-7 py-3.5 xl:py-4 rounded-xl bg-[#009dff] disabled:bg-[#333f4b] disabled:text-slate-400 text-white font-display font-bold text-lg xl:text-xl uppercase tracking-wide balatro-btn shadow-[0_5px_0_#005b99] cursor-pointer"
                   >
                     {t.playHand}
@@ -2572,7 +2672,8 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => handleSort('rank')}
-                        className={`px-3.5 py-1.5 rounded-lg font-display font-bold text-sm cursor-pointer ${
+                        disabled={isScoring || isLossSettling || run.screen !== 'PLAYING'}
+                        className={`px-3.5 py-1.5 rounded-lg font-display font-bold text-sm cursor-pointer disabled:opacity-50 ${
                           run.sortMode === 'rank' ? 'bg-[#f59e0b] text-white balatro-text-shadow' : 'bg-[#1b2229] text-slate-300'
                         }`}
                       >
@@ -2581,7 +2682,8 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => handleSort('suit')}
-                        className={`px-3.5 py-1.5 rounded-lg font-display font-bold text-sm cursor-pointer ${
+                        disabled={isScoring || isLossSettling || run.screen !== 'PLAYING'}
+                        className={`px-3.5 py-1.5 rounded-lg font-display font-bold text-sm cursor-pointer disabled:opacity-50 ${
                           run.sortMode === 'suit' ? 'bg-[#f59e0b] text-white balatro-text-shadow' : 'bg-[#1b2229] text-slate-300'
                         }`}
                       >
@@ -2594,8 +2696,8 @@ export default function App() {
                     <button
                       type="button"
                       onClick={deselectHandCards}
-                      disabled={isScoring}
-                      className="px-4 py-3 xl:py-3.5 rounded-xl bg-[#34404d] hover:bg-[#435262] text-slate-100 font-display font-bold text-sm uppercase balatro-btn cursor-pointer"
+                      disabled={isScoring || isLossSettling || run.screen !== 'PLAYING'}
+                      className="px-4 py-3 xl:py-3.5 rounded-xl bg-[#34404d] hover:bg-[#435262] disabled:opacity-50 text-slate-100 font-display font-bold text-sm uppercase balatro-btn cursor-pointer"
                     >
                       {t.deselect}
                     </button>
@@ -2604,7 +2706,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleDiscard}
-                    disabled={isScoring || selectedHandCards.length === 0 || run.discardsLeft <= 0}
+                    disabled={isScoring || isLossSettling || run.screen !== 'PLAYING' || selectedHandCards.length === 0 || run.discardsLeft <= 0}
                     className="min-w-[144px] xl:min-w-[174px] px-7 py-3.5 xl:py-4 rounded-xl bg-[#fe5f55] disabled:bg-[#333f4b] disabled:text-slate-400 text-white font-display font-bold text-lg xl:text-xl uppercase tracking-wide balatro-btn shadow-[0_5px_0_#a32821] cursor-pointer"
                   >
                     {t.discard}
@@ -2637,102 +2739,204 @@ export default function App() {
           </>
         )}
 
-        {!run.openPack && run.screen === 'CASH_OUT' && run.cashOut && (
-          <div className="flex-1 flex items-center justify-center">
-            <div className="w-full max-w-lg balatro-panel !border-[#f59e0b] rounded-2xl p-6 flex flex-col gap-4">
-              <button
-                type="button"
-                onClick={handleCashOut}
-                className="w-full py-4 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-2xl xl:text-3xl uppercase tracking-wide balatro-btn shadow-[0_6px_0_#995c00] cursor-pointer"
-              >
-                {t.cashOut}: ${run.cashOut.total}
-              </button>
+        {!run.openPack && (run.screen === 'CASH_OUT' || run.screen === 'VICTORY') && run.cashOut && (() => {
+          const interestCap = run.vouchers.includes('money_tree')
+            ? 20
+            : run.vouchers.includes('seed_money')
+              ? 10
+              : 5;
+          const toTheMoonCount = run.jokers.filter((j) => !j.debuffed && j.defId === 'to_the_moon').length;
+          const perFive = 1 + toTheMoonCount;
+          const renderDollars = (amt: number) => {
+            if (amt <= 0) return '$0';
+            if (amt <= 10) return '$'.repeat(amt);
+            return `$${amt}`;
+          };
+          return (
+            <div className="flex-1 flex items-end justify-center gap-4 pt-2 pb-1">
+              <div className="flex-1 flex items-center justify-center self-center">
+                <div className="w-full max-w-[540px] bg-[#222a32] border-2 border-[#4e5e6e] rounded-2xl px-6 py-5 shadow-[0_8px_0_rgba(0,0,0,0.5)] flex flex-col gap-3 animate-panel-slide-up">
+                  <div className="flex justify-center">
+                    <button
+                      type="button"
+                      onClick={handleCashOut}
+                      disabled={run.screen === 'VICTORY'}
+                      className="w-[82%] py-3.5 rounded-xl bg-[#f59e0b] disabled:opacity-60 text-white balatro-text-shadow font-display font-bold text-2xl xl:text-[32px] tracking-wide balatro-btn shadow-[0_6px_0_#995c00] cursor-pointer leading-none"
+                    >
+                      {t.cashOut}: {run.cashOut.total < 0 ? `-$${Math.abs(run.cashOut.total)}` : `$${run.cashOut.total}`}
+                    </button>
+                  </div>
 
-              <div className="balatro-well rounded-xl p-4 flex flex-col gap-2.5 text-sm">
-                <div className="flex justify-between items-center pb-2 border-b border-dashed border-slate-600/70">
-                  <div className="flex items-center gap-2">
-                    <BlindChipSprite
-                      blindIndex={run.blindIndex}
-                      bossBlindId={run.bossBlindId}
-                      className="w-8 h-8 object-contain"
-                    />
-                    <span className="font-display font-bold text-base text-white">
-                      {run.blindIndex === 0
-                        ? t.smallBlind
-                        : run.blindIndex === 1
-                          ? t.bigBlind
-                          : BOSS_BLIND_MAP[run.bossBlindId]?.[lang === 'tr' ? 'nameTr' : 'name'] ?? t.bossBlind}
+                  {/* Defeated Blind + Score at least + Blind Reward */}
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <BlindChipSprite
+                        blindIndex={run.blindIndex}
+                        bossBlindId={run.bossBlindId}
+                        className="w-12 h-12 xl:w-14 xl:h-14 object-contain shrink-0 drop-shadow-[0_4px_4px_rgba(0,0,0,0.75)]"
+                      />
+                      <div className="flex flex-col">
+                        <span className="text-xs xl:text-sm font-display font-bold text-slate-200 leading-none">
+                          {t.scoreAtLeast}
+                        </span>
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <PokerChipGlyph className="w-6 h-6" variant="red" />
+                          <span className="font-mono-num font-extrabold text-2xl xl:text-[28px] text-[#fe5f55] balatro-text-shadow leading-none">
+                            {formatBalatroNumber(run.targetScore)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <span className="font-mono-num font-extrabold text-xl xl:text-2xl text-[#f5c542] tracking-tighter balatro-text-shadow shrink-0">
+                      {renderDollars(run.cashOut.blindReward)}
                     </span>
                   </div>
-                  <span className="font-mono-num font-bold text-[#f5c542] flex items-center gap-2">
-                    <span className="text-xs tracking-tighter opacity-90">
-                      {'$'.repeat(Math.min(8, Math.max(0, run.cashOut.blindReward)))}
-                    </span>
-                    <span>${run.cashOut.blindReward}</span>
+
+                  {/* Dotted Balatro Separator */}
+                  <div className="border-b-[3px] border-dotted border-slate-500/65 my-0.5" />
+
+                  {/* Breakdown Rows */}
+                  <div className="flex flex-col gap-2">
+                    {run.cashOut.handsReward > 0 && (
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="min-w-[26px] font-mono-num font-extrabold text-xl xl:text-2xl text-[#009dff] balatro-text-shadow leading-none">
+                            {run.handsLeft}
+                          </span>
+                          <span className="font-display font-bold text-sm xl:text-base text-slate-100 leading-tight">
+                            {t.remainingHands} (${run.deckId === 'green' ? 2 : 1} {lang === 'tr' ? 'adet' : 'each'})
+                          </span>
+                        </div>
+                        <span className="font-mono-num font-extrabold text-lg xl:text-xl text-[#f5c542] tracking-tighter balatro-text-shadow shrink-0">
+                          {renderDollars(run.cashOut.handsReward)}
+                        </span>
+                      </div>
+                    )}
+
+                    {run.cashOut.discardsReward > 0 && (
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="min-w-[26px] font-mono-num font-extrabold text-xl xl:text-2xl text-[#fe5f55] balatro-text-shadow leading-none">
+                            {run.discardsLeft}
+                          </span>
+                          <span className="font-display font-bold text-sm xl:text-base text-slate-100 leading-tight">
+                            {t.remainingDiscards} ($1 {lang === 'tr' ? 'adet' : 'each'})
+                          </span>
+                        </div>
+                        <span className="font-mono-num font-extrabold text-lg xl:text-xl text-[#f5c542] tracking-tighter balatro-text-shadow shrink-0">
+                          {renderDollars(run.cashOut.discardsReward)}
+                        </span>
+                      </div>
+                    )}
+
+                    {run.cashOut.interestReward > 0 && (
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="min-w-[26px] font-mono-num font-extrabold text-xl xl:text-2xl text-[#f5c542] balatro-text-shadow leading-none">
+                            {run.cashOut.interestReward}
+                          </span>
+                          <span className="font-display font-bold text-sm xl:text-base text-slate-100 leading-tight">
+                            {lang === 'tr'
+                              ? `Her $5 için ${perFive} faiz (en fazla ${interestCap})`
+                              : `${perFive} interest per $5 (${interestCap} max)`}
+                          </span>
+                        </div>
+                        <span className="font-mono-num font-extrabold text-lg xl:text-xl text-[#f5c542] tracking-tighter balatro-text-shadow shrink-0">
+                          {renderDollars(run.cashOut.interestReward)}
+                        </span>
+                      </div>
+                    )}
+
+                    {run.cashOut.jokerRewards.map((jr, i) => (
+                      <div key={i} className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="min-w-[26px] font-mono-num font-extrabold text-xl xl:text-2xl text-[#f5c542] balatro-text-shadow leading-none">
+                            ${jr.amount}
+                          </span>
+                          <span className="font-display font-bold text-sm xl:text-base text-slate-100 leading-tight truncate">
+                            {jr.name}
+                          </span>
+                        </div>
+                        <span className="font-mono-num font-extrabold text-lg xl:text-xl text-[#f5c542] tracking-tighter balatro-text-shadow shrink-0">
+                          {renderDollars(jr.amount)}
+                        </span>
+                      </div>
+                    ))}
+
+                    {run.cashOut.tagRewards.map((tr, i) => (
+                      <div key={i} className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="min-w-[26px] font-mono-num font-extrabold text-xl xl:text-2xl text-[#f5c542] balatro-text-shadow leading-none">
+                            ${tr.amount}
+                          </span>
+                          <span className="font-display font-bold text-sm xl:text-base text-slate-100 leading-tight truncate">
+                            {tr.name}
+                          </span>
+                        </div>
+                        <span className="font-mono-num font-extrabold text-lg xl:text-xl text-[#f5c542] tracking-tighter balatro-text-shadow shrink-0">
+                          {renderDollars(tr.amount)}
+                        </span>
+                      </div>
+                    ))}
+
+                    {(run.cashOut.rentalFees ?? 0) > 0 && (
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="min-w-[26px] font-mono-num font-extrabold text-xl xl:text-2xl text-[#fe5f55] balatro-text-shadow leading-none">
+                            -${run.cashOut.rentalFees}
+                          </span>
+                          <span className="font-display font-bold text-sm xl:text-base text-rose-300 leading-tight">
+                            {t.rentalFees}
+                          </span>
+                        </div>
+                        <span className="font-mono-num font-extrabold text-lg xl:text-xl text-[#fe5f55] balatro-text-shadow shrink-0">
+                          -${run.cashOut.rentalFees}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Bottom-right Deck Pile + Active Skip Tags */}
+              <div className="hidden sm:flex items-end gap-2 shrink-0">
+                <div className="flex flex-col items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      audio.buttonClick();
+                      setShowDeckModal(true);
+                    }}
+                    className="relative balatro-card-md cursor-pointer group"
+                    title={t.deckPreview}
+                  >
+                    <div className="absolute inset-0 translate-x-2 translate-y-2 rounded-[inherit] bg-[#e2e8f0] border border-slate-500/70 opacity-75" />
+                    <div className="absolute inset-0 translate-x-1 translate-y-1 rounded-[inherit] bg-[#f1f5f9] border border-slate-400/80 opacity-90" />
+                    <div className="relative w-full h-full rounded-[inherit] overflow-hidden drop-shadow-[0_6px_0_rgba(0,0,0,0.45)] group-hover:-translate-y-1 transition-transform">
+                      <DeckSprite deckId={run.deckId} className="w-full h-full object-contain pixelated" />
+                    </div>
+                  </button>
+                  <span className="font-mono-num font-bold text-sm text-white/90 balatro-text-shadow">
+                    {run.drawPile.length}/{run.fullDeck.length}
                   </span>
                 </div>
-
-                {run.cashOut.handsReward > 0 && (
-                  <div className="flex justify-between items-center border-b border-dashed border-slate-700/60 pb-1.5">
-                    <span className="text-slate-200 flex items-center gap-2">
-                      <span className="px-1.5 py-0.5 rounded bg-[#009dff] text-white font-mono-num font-bold text-xs">
-                        {run.handsLeft}
-                      </span>
-                      {t.remainingHands}
-                    </span>
-                    <span className="font-mono-num font-bold text-[#f5c542]">
-                      {'$'.repeat(Math.min(8, Math.max(0, run.cashOut.handsReward)))}
-                    </span>
-                  </div>
-                )}
-
-                {run.cashOut.discardsReward > 0 && (
-                  <div className="flex justify-between items-center border-b border-dashed border-slate-700/60 pb-1.5">
-                    <span className="text-slate-200 flex items-center gap-2">
-                      <span className="px-1.5 py-0.5 rounded bg-[#fe5f55] text-white font-mono-num font-bold text-xs">
-                        {run.discardsLeft}
-                      </span>
-                      {t.remainingDiscards}
-                    </span>
-                    <span className="font-mono-num font-bold text-[#f5c542]">
-                      {'$'.repeat(Math.min(8, Math.max(0, run.cashOut.discardsReward)))}
-                    </span>
-                  </div>
-                )}
-
-                {run.cashOut.interestReward > 0 && (
-                  <div className="flex justify-between items-center border-b border-dashed border-slate-700/60 pb-1.5">
-                    <span className="text-slate-200">{t.interest}</span>
-                    <span className="font-mono-num font-bold text-[#f5c542]">
-                      {'$'.repeat(Math.min(8, Math.max(0, run.cashOut.interestReward)))}
-                    </span>
-                  </div>
-                )}
-
-                {run.cashOut.jokerRewards.map((jr, i) => (
-                  <div key={i} className="flex justify-between items-center border-b border-dashed border-slate-700/60 pb-1.5">
-                    <span className="text-slate-200">{jr.name}</span>
-                    <span className="font-mono-num font-bold text-[#f5c542]">${jr.amount}</span>
-                  </div>
-                ))}
-
-                {run.cashOut.tagRewards.map((tr, i) => (
-                  <div key={i} className="flex justify-between items-center border-b border-dashed border-slate-700/60 pb-1.5">
-                    <span className="text-slate-200">{tr.name}</span>
-                    <span className="font-mono-num font-bold text-[#f5c542]">${tr.amount}</span>
-                  </div>
-                ))}
-
-                {(run.cashOut.rentalFees ?? 0) > 0 && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-rose-300 font-semibold">{t.rentalFees}</span>
-                    <span className="font-mono-num font-bold text-[#fe5f55]">-${run.cashOut.rentalFees}</span>
+                {run.activeTags.length > 0 && (
+                  <div className="flex flex-col gap-1.5 pb-6">
+                    {run.activeTags.slice(-4).map((id, tidx) => (
+                      <div
+                        key={`${id}_${tidx}`}
+                        className="w-8 h-8 rounded-lg bg-[#1b2229]/90 border border-[#3f4d5b] p-1 flex items-center justify-center balatro-shadow"
+                        title={SKIP_TAG_MAP[id]?.[lang === 'tr' ? 'nameTr' : 'name'] ?? id}
+                      >
+                        <SkipTagSprite tagId={id} className="w-full h-full object-contain" />
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {!run.openPack && run.screen === 'SHOP' && (
           <div className="flex-1 min-h-0 flex items-center justify-center py-1">
@@ -2835,27 +3039,35 @@ export default function App() {
                   <div className="hidden sm:flex items-center justify-center px-2 py-5 rounded-xl bg-[#222b35] border border-amber-400/35 text-xs xl:text-sm font-display font-bold uppercase tracking-widest text-amber-300 [writing-mode:vertical-rl] rotate-180 select-none">
                     {t.vouchers}
                   </div>
-                  <div className="flex flex-col items-center justify-center flex-1">
-                    {run.shopVoucherId ? (
-                      (() => {
-                        const vBase = VOUCHER_MAP[run.shopVoucherId]?.cost ?? 10;
-                        const discount = getShopDiscountFactor(run.vouchers);
+                  <div className="flex items-center justify-center gap-3 flex-wrap flex-1">
+                    {(() => {
+                      const shopVoucherList = [
+                        ...(run.shopVoucherId ? [run.shopVoucherId] : []),
+                        ...(run.shopExtraVoucherIds ?? []),
+                      ];
+                      if (shopVoucherList.length === 0) {
+                        return (
+                          <span className="text-base text-slate-400 font-display font-bold">
+                            {lang === 'tr' ? 'TÜKENDİ' : 'REDEEMED'}
+                          </span>
+                        );
+                      }
+                      const discount = getShopDiscountFactor(run.vouchers);
+                      return shopVoucherList.map((vid) => {
+                        const vBase = VOUCHER_MAP[vid]?.cost ?? 10;
                         const vCost = discount < 1 ? Math.max(1, Math.floor(vBase * discount)) : vBase;
                         return (
                           <VoucherCardView
-                            voucherId={run.shopVoucherId}
+                            key={vid}
+                            voucherId={vid}
                             lang={lang}
                             cost={vCost}
-                            onBuy={handleBuyVoucher}
+                            onBuy={() => handleBuyVoucher(vid)}
                             canAfford={run.money - vCost >= minMoney}
                           />
                         );
-                      })()
-                    ) : (
-                      <span className="text-base text-slate-400 font-display font-bold">
-                        {lang === 'tr' ? 'TÜKENDİ' : 'REDEEMED'}
-                      </span>
-                    )}
+                      });
+                    })()}
                   </div>
                 </div>
 
@@ -2923,8 +3135,9 @@ export default function App() {
                     )}
                     <button
                       type="button"
+                      disabled={isPackClosing}
                       onClick={() => handlePickPackOption(opt.uid)}
-                      className="px-5 py-2 rounded-lg bg-[#009dff] text-white font-display font-bold text-xs xl:text-sm uppercase balatro-btn shadow-[0_4px_0_#005b99] cursor-pointer"
+                      className="px-5 py-2 rounded-lg bg-[#009dff] disabled:bg-slate-600 text-white font-display font-bold text-xs xl:text-sm uppercase balatro-btn shadow-[0_4px_0_#005b99] cursor-pointer"
                     >
                       {opt.type === 'consumable' ? t.use : t.select}
                     </button>
@@ -2957,8 +3170,9 @@ export default function App() {
 
             <button
               type="button"
+              disabled={isPackClosing}
               onClick={handleSkipPack}
-              className="px-10 py-3 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-lg xl:text-xl uppercase balatro-btn shadow-[0_5px_0_#a32821] cursor-pointer"
+              className="px-10 py-3 rounded-xl bg-[#fe5f55] disabled:bg-slate-600 text-white font-display font-bold text-lg xl:text-xl uppercase balatro-btn shadow-[0_5px_0_#a32821] cursor-pointer"
             >
               {t.skipPack}
             </button>
@@ -3034,6 +3248,28 @@ export default function App() {
             </div>
           </div>
         )}
+          {(run.screen === 'GAME_OVER' || run.screen === 'VICTORY') && (
+            <EndScreenModal
+              state={run}
+              lang={lang}
+              isVictory={run.screen === 'VICTORY'}
+              onContinueEndless={
+                run.screen === 'VICTORY'
+                  ? () => setRun(enterShop({ ...run, cashOut: null, endlessMode: true }))
+                  : undefined
+              }
+              onNewRun={() => setShowNewRun(true)}
+              onMainMenu={() => {
+                if (gameOverTimerRef.current) {
+                  window.clearTimeout(gameOverTimerRef.current);
+                  gameOverTimerRef.current = null;
+                }
+                setIsLossSettling(false);
+                setRun(null);
+              }}
+            />
+          )}
+        </div>
       </main>
 
       {showRunInfo && (
@@ -3059,6 +3295,11 @@ export default function App() {
           onSignOut={handleSignOut}
           cloudBusy={cloudBusy}
           onMainMenu={() => {
+            if (gameOverTimerRef.current) {
+              window.clearTimeout(gameOverTimerRef.current);
+              gameOverTimerRef.current = null;
+            }
+            setIsLossSettling(false);
             setShowOptions(false);
             setRun(null);
           }}
@@ -3072,21 +3313,6 @@ export default function App() {
           progress={progress}
           onStart={handleStartNewRun}
           onClose={() => setShowNewRun(false)}
-        />
-      )}
-
-      {(run.screen === 'GAME_OVER' || run.screen === 'VICTORY') && (
-        <EndScreenModal
-          state={run}
-          lang={lang}
-          isVictory={run.screen === 'VICTORY'}
-          onContinueEndless={
-            run.screen === 'VICTORY'
-              ? () => setRun(enterShop({ ...run, endlessMode: true }))
-              : undefined
-          }
-          onNewRun={() => setShowNewRun(true)}
-          onMainMenu={() => setRun(null)}
         />
       )}
       <OfflineIndicator lang={lang} />

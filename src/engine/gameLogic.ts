@@ -90,11 +90,12 @@ export function buildStartingDeck(deckId: string, rng?: SeededRNG): PlayingCard[
 }
 
 export function pickBossForAnte(ante: number, rng: SeededRNG, excludeId?: string): string {
-  if (ante % 8 === 0) {
+  if (ante >= 8 && ante % 8 === 0) {
     const showdown = BOSS_BLIND_DEFS.filter((b) => b.minAnte === 8 && b.id !== excludeId);
     return rng.pick(showdown).id;
   }
-  const pool = BOSS_BLIND_DEFS.filter((b) => b.minAnte < 8 && b.minAnte <= ante && b.id !== excludeId);
+  const effectiveAnte = Math.max(1, ante);
+  const pool = BOSS_BLIND_DEFS.filter((b) => b.minAnte < 8 && b.minAnte <= effectiveAnte && b.id !== excludeId);
   return rng.pick(pool.length > 0 ? pool : BOSS_BLIND_DEFS).id;
 }
 
@@ -232,6 +233,7 @@ export function createNewRun(deckId: string, stakeId: string, rawSeed?: string):
 
     shopItems: [],
     shopVoucherId: null,
+    shopExtraVoucherIds: [],
     anteVoucherSpawned: false,
     shopPacks: [],
     rerollCost: 5,
@@ -243,7 +245,9 @@ export function createNewRun(deckId: string, stakeId: string, rawSeed?: string):
     cashOut: null,
     stats: {
       handsPlayed: 0,
+      cardsPlayed: 0,
       cardsDiscarded: 0,
+      cardsPurchased: 0,
       unusedDiscards: 0,
       bestHandScore: 0,
       bestHandName: '-',
@@ -941,11 +945,11 @@ export function enterShop(state: RunState): RunState {
   const { items, consumedTags } = buildShopItems(state, rng, true);
   const hasCoupon = consumedTags.includes('coupon_tag');
 
-  let voucherId = state.shopVoucherId;
-  let anteVoucherSpawned = state.anteVoucherSpawned ?? false;
+  // Vouchers restock immediately upon entering the shop after defeating a Boss Blind
+  let voucherId = state.blindIndex === 2 ? null : state.shopVoucherId;
+  let anteVoucherSpawned = state.blindIndex === 2 ? false : (state.anteVoucherSpawned ?? false);
   const remainingTags = state.activeTags.filter((t) => !consumedTags.includes(t));
-  const hasVoucherTag = remainingTags.includes('voucher_tag');
-  let consumedVoucherTag = false;
+  const voucherTagCount = remainingTags.filter((t) => t === 'voucher_tag').length;
 
   const unlockedVouchers = new Set(loadProgress().unlockedVouchers);
   if (!voucherId && !anteVoucherSpawned) {
@@ -957,22 +961,29 @@ export function enterShop(state: RunState): RunState {
     );
     if (availVouchers.length > 0) {
       voucherId = rng.pick(availVouchers).id;
-      anteVoucherSpawned = true;
     }
-  } else if (!voucherId && hasVoucherTag) {
-    const availVouchers = VOUCHER_DEFS.filter(
+    anteVoucherSpawned = true;
+  }
+
+  // Each Voucher Tag adds an extra Voucher slot for this shop alongside the Ante Voucher
+  const extraVoucherIds: string[] = [];
+  const inShopVouchers = new Set<string>(voucherId ? [voucherId] : []);
+  for (let vt = 0; vt < voucherTagCount; vt++) {
+    const availExtra = VOUCHER_DEFS.filter(
       (v) =>
         unlockedVouchers.has(v.id) &&
         !state.vouchers.includes(v.id) &&
+        !inShopVouchers.has(v.id) &&
         (!v.requires || state.vouchers.includes(v.requires))
     );
-    if (availVouchers.length > 0) {
-      voucherId = rng.pick(availVouchers).id;
-      consumedVoucherTag = true;
+    if (availExtra.length > 0) {
+      const picked = rng.pick(availExtra);
+      extraVoucherIds.push(picked.id);
+      inShopVouchers.add(picked.id);
     }
   }
 
-  const finalTags = remainingTags.filter((t) => t !== 'd6_tag' && (!consumedVoucherTag || t !== 'voucher_tag'));
+  const finalTags = remainingTags.filter((t) => t !== 'd6_tag' && t !== 'voucher_tag');
 
   const hasShowman = state.jokers.some((j) => !j.debuffed && j.defId === 'showman');
   const pack0 = generateBoosterPack(
@@ -997,6 +1008,7 @@ export function enterShop(state: RunState): RunState {
     tempHandSizeBonus: 0,
     shopItems: items,
     shopVoucherId: voucherId,
+    shopExtraVoucherIds: extraVoucherIds,
     anteVoucherSpawned,
     shopPacks: packs,
     rerollCost: hasD6 ? 0 : baseReroll,
@@ -1631,11 +1643,11 @@ export function applyVoucherEffect(state: RunState, voucherId: string): RunState
   if (voucherId === 'antimatter') next.maxJokers += 1;
   if (voucherId === 'paint_brush' || voucherId === 'palette') next.handSize += 1;
   if (voucherId === 'hieroglyph') {
-    next.ante = Math.max(1, next.ante - 1);
+    next.ante = next.ante - 1;
     next.baseHands = Math.max(1, next.baseHands - 1);
   }
   if (voucherId === 'petroglyph') {
-    next.ante = Math.max(1, next.ante - 1);
+    next.ante = next.ante - 1;
     next.baseDiscards = Math.max(1, next.baseDiscards - 1);
   }
   if (voucherId === 'reroll_surplus' || voucherId === 'reroll_glut') {

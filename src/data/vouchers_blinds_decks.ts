@@ -42,7 +42,9 @@ export function getAnteBaseChips(ante: number, stakeId: string, deckId: string):
   const isTier2 = ['green', 'black', 'blue'].includes(stakeId);
 
   let base: number;
-  if (isTier3 && ANTE_BASE_CHIPS_SCALING_3[ante]) {
+  if (ante < 1) {
+    base = 100;
+  } else if (isTier3 && ANTE_BASE_CHIPS_SCALING_3[ante]) {
     base = ANTE_BASE_CHIPS_SCALING_3[ante];
   } else if (isTier2 && ANTE_BASE_CHIPS_SCALING_2[ante]) {
     base = ANTE_BASE_CHIPS_SCALING_2[ante];

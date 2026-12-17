@@ -12,6 +12,7 @@ interface LeftSidebarProps {
   previewHand: PokerHandType | null;
   previewLevel: number;
   previewHidden?: boolean;
+  disallowedReason?: string | null;
   displayChips: number;
   displayMult: number;
   isScoring: boolean;
@@ -47,6 +48,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   previewHand,
   previewLevel,
   previewHidden = false,
+  disallowedReason = null,
   displayChips,
   displayMult,
   isScoring,
@@ -145,9 +147,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         : previewHand
       : '\u00A0';
 
-  const potentialScore = Math.floor(displayChips * displayMult);
-  const isHighFire = !hidePreview && potentialScore >= state.targetScore && (previewHand !== null || isScoring);
-  const isMegaFire = !hidePreview && potentialScore >= state.targetScore * 2 && (previewHand !== null || isScoring);
+  const potentialScore = disallowedReason && !isScoring ? 0 : Math.floor(displayChips * displayMult);
+  const isHighFire = !hidePreview && !disallowedReason && potentialScore >= state.targetScore && (previewHand !== null || isScoring);
+  const isMegaFire = !hidePreview && !disallowedReason && potentialScore >= state.targetScore * 2 && (previewHand !== null || isScoring);
 
   const roundScoreWords = t.roundScore.split(' ');
 
@@ -294,9 +296,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             <>
               <span
                 key={`hname_${handDisplayName}`}
-                className={`font-display font-bold text-xl xl:text-[25px] text-white balatro-text-shadow truncate leading-none ${
-                  previewHand ? 'animate-count-bump' : ''
-                }`}
+                className={`font-display font-bold text-xl xl:text-[25px] balatro-text-shadow truncate leading-none ${
+                  disallowedReason && !isScoring ? 'text-[#fe5f55]' : 'text-white'
+                } ${previewHand ? 'animate-count-bump' : ''}`}
               >
                 {handDisplayName}
               </span>
@@ -308,6 +310,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             </>
           )}
         </div>
+        {disallowedReason && !isScoring && scoreSlam === null && (
+          <div className="mb-1.5 -mt-1 text-center text-[11px] font-display font-bold text-[#fca5a5] bg-[#7f1d1d]/70 border border-[#fe5f55]/60 rounded px-2 py-0.5 leading-tight">
+            {disallowedReason}
+          </div>
+        )}
 
         <div className="flex items-center gap-1.5 relative z-10">
           <div className="relative flex-1 min-w-0">

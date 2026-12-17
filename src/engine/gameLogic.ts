@@ -158,10 +158,14 @@ export function createNewRun(deckId: string, stakeId: string, rawSeed?: string):
   }
 
   const fullDeck = buildStartingDeck(deckId, rng);
+  const nonStoneDeck = fullDeck.filter((c) => c.enhancement !== 'stone');
+  const targetPool = nonStoneDeck.length > 0 ? nonStoneDeck : fullDeck;
   const smallTag = rng.pick(SKIP_TAG_DEFS).id;
   const bigTag = rng.pick(SKIP_TAG_DEFS.filter((t) => t.id !== smallTag)).id;
   const bossId = pickBossForAnte(1, rng);
-  const sampleCard = rng.pick(fullDeck);
+  const sampleCard = rng.pick(targetPool);
+  const mailInSample = rng.pick(targetPool);
+  const castleSample = rng.pick(targetPool);
 
   return {
     seed,
@@ -206,9 +210,9 @@ export function createNewRun(deckId: string, stakeId: string, rawSeed?: string):
     grosMichelExtinct: false,
     ectoplasmUsedCount: 0,
     toDoHand: rng.pick(POKER_HAND_ORDER.slice(3)),
-    mailInRank: rng.pick(ALL_RANKS),
+    mailInRank: mailInSample.rank,
     ancientSuit: rng.pick(ALL_SUITS),
-    castleSuit: rng.pick(ALL_SUITS),
+    castleSuit: castleSample.suit,
     idolRank: sampleCard.rank,
     idolSuit: sampleCard.suit,
     hitTheRoadMult: 0,
@@ -418,14 +422,13 @@ export function startBlind(state: RunState): RunState {
     );
   }
 
-  // 4. Riff-Raff: creates up to 2 Common Jokers (Blueprint/Brainstorm compatible)
+  // 4. Riff-Raff: creates up to 2 Common Jokers without Stake Stickers (Blueprint/Brainstorm compatible)
   const riffCount = nextJokers.filter((_, ji) => !nextJokers[ji].debuffed && resolveEffectiveJokerDefId(nextJokers, ji) === 'riff_raff').length;
   const hasShowman = nextJokers.some((j) => !j.debuffed && j.defId === 'showman');
   for (let r = 0; r < riffCount * 2; r++) {
     if (nextJokers.length < getEffectiveMaxJokers({ ...state, jokers: nextJokers })) {
       const def = pickRandomJokerDef(rng, 'Common', new Set(nextJokers.map((jk) => jk.defId)), state.grosMichelExtinct, hasShowman);
-      const stickers = rollStakeStickers(def.id, state.stakeId, rng);
-      nextJokers.push(createJokerInstance(def.id, 'base', stickers.eternal, stickers.perishableRoundsLeft, stickers.rental));
+      nextJokers.push(createJokerInstance(def.id, 'base', false));
     }
   }
 
@@ -433,9 +436,10 @@ export function startBlind(state: RunState): RunState {
   const cartoCount = nextJokers.filter((_, ji) => !nextJokers[ji].debuffed && resolveEffectiveJokerDefId(nextJokers, ji) === 'cartomancer').length;
   for (let i = 0; i < cartoCount; i++) {
     if (nextConsumables.length < getEffectiveMaxConsumables({ ...state, consumables: nextConsumables })) {
+      const def = pickUniqueConsumableDef(rng, TAROT_DEFS, nextConsumables, hasShowman);
       nextConsumables.push({
         uid: nextUid('tarot'),
-        defId: rng.pick(TAROT_DEFS).id,
+        defId: def.id,
         edition: 'base',
       });
     }
@@ -530,11 +534,34 @@ export function startBlind(state: RunState): RunState {
 
 export function rollEdition(rng: SeededRNG, editionMult = 1, allowNegative = true): Edition {
   const roll = rng.next();
-  if (allowNegative && roll < 0.003 * editionMult) return 'negative';
-  if (roll < 0.009 * editionMult) return 'polychrome';
-  if (roll < 0.025 * editionMult) return 'holo';
-  if (roll < 0.055 * editionMult) return 'foil';
+  if (allowNegative && roll < 0.003) return 'negative';
+  if (roll < 0.006 * editionMult) return 'polychrome';
+  if (roll < 0.02 * editionMult) return 'holo';
+  if (roll < 0.04 * editionMult) return 'foil';
   return 'base';
+}
+
+export function rollWeightedEdition(rng: SeededRNG): Edition {
+  const r = rng.next();
+  if (r < 0.5) return 'foil';
+  if (r < 0.85) return 'holo';
+  return 'polychrome';
+}
+
+export function pickUniqueConsumableDef<T extends { id: string }>(
+  rng: SeededRNG,
+  pool: T[],
+  ownedConsumables: ConsumableInstance[],
+  hasShowman: boolean,
+  extraExcludeIds?: Set<string>
+): T {
+  if (hasShowman) return rng.pick(pool);
+  const excluded = new Set(ownedConsumables.map((c) => c.defId));
+  if (extraExcludeIds) {
+    extraExcludeIds.forEach((id) => excluded.add(id));
+  }
+  const filtered = pool.filter((item) => !excluded.has(item.id));
+  return rng.pick(filtered.length > 0 ? filtered : pool);
 }
 
 const NO_ETERNAL_JOKERS = new Set([
@@ -609,15 +636,27 @@ export function pickRandomJokerDef(
     if (j.rarity === 'Legendary' && forcedRarity !== 'Legendary') return false;
     if (j.rarity !== 'Legendary' && !unlocked.has(j.id)) return false;
     if (j.id === 'cavendish' && !grosMichelExtinct) return false;
+    if (j.id === 'gros_michel' && grosMichelExtinct) return false;
     if (forcedRarity && j.rarity !== forcedRarity) return false;
     if (!hasShowman && excludeIds.has(j.id)) return false;
     return true;
   });
   if (pool.length === 0) {
-    pool = JOKER_DEFS.filter((j) => j.rarity !== 'Legendary' && unlocked.has(j.id));
+    pool = JOKER_DEFS.filter((j) => {
+      if (j.rarity === 'Legendary') return forcedRarity === 'Legendary';
+      if (!unlocked.has(j.id)) return false;
+      if (j.id === 'cavendish' && !grosMichelExtinct) return false;
+      if (j.id === 'gros_michel' && grosMichelExtinct) return false;
+      return !forcedRarity || j.rarity === forcedRarity;
+    });
   }
   if (pool.length === 0) {
-    pool = JOKER_DEFS.filter((j) => j.rarity !== 'Legendary');
+    pool = JOKER_DEFS.filter((j) => {
+      if (j.rarity === 'Legendary') return forcedRarity === 'Legendary';
+      if (j.id === 'cavendish' && !grosMichelExtinct) return false;
+      if (j.id === 'gros_michel' && grosMichelExtinct) return false;
+      return true;
+    });
   }
   if (forcedRarity) {
     return rng.pick(pool);
@@ -662,7 +701,11 @@ export function getJokerSellValue(joker: JokerInstance): number {
 
 export function getConsumableSellValue(item: ConsumableInstance): number {
   const def = CONSUMABLE_MAP[item.defId];
-  return Math.max(1, Math.floor((def?.cost ?? 3) / 2)) + (item.sellBonus ?? 0);
+  let base = def?.cost ?? 3;
+  if (item.edition === 'foil') base += 2;
+  if (item.edition === 'holo') base += 3;
+  if (item.edition === 'polychrome' || item.edition === 'negative') base += 5;
+  return Math.max(1, Math.floor(base / 2)) + (item.sellBonus ?? 0);
 }
 
 const PACK_VARIANT_COUNTS: Record<PackKind, Record<PackSize, number>> = {
@@ -673,44 +716,76 @@ const PACK_VARIANT_COUNTS: Record<PackKind, Record<PackSize, number>> = {
   Spectral: { Normal: 2, Jumbo: 1, Mega: 1 },
 };
 
+const PACK_WEIGHT_TABLE: Array<{ kind: PackKind; size: PackSize; weight: number }> = [
+  { kind: 'Arcana', size: 'Normal', weight: 4 },
+  { kind: 'Arcana', size: 'Jumbo', weight: 2 },
+  { kind: 'Arcana', size: 'Mega', weight: 0.5 },
+  { kind: 'Celestial', size: 'Normal', weight: 4 },
+  { kind: 'Celestial', size: 'Jumbo', weight: 2 },
+  { kind: 'Celestial', size: 'Mega', weight: 0.5 },
+  { kind: 'Standard', size: 'Normal', weight: 4 },
+  { kind: 'Standard', size: 'Jumbo', weight: 2 },
+  { kind: 'Standard', size: 'Mega', weight: 0.5 },
+  { kind: 'Buffoon', size: 'Normal', weight: 1.2 },
+  { kind: 'Buffoon', size: 'Jumbo', weight: 0.6 },
+  { kind: 'Buffoon', size: 'Mega', weight: 0.15 },
+  { kind: 'Spectral', size: 'Normal', weight: 0.6 },
+  { kind: 'Spectral', size: 'Jumbo', weight: 0.3 },
+  { kind: 'Spectral', size: 'Mega', weight: 0.07 },
+];
+
 export function generateBoosterPack(
   rng: SeededRNG,
   discountFactor: number | boolean,
-  hasAstronomer: boolean
+  hasAstronomer: boolean,
+  options?: { forced?: { kind: PackKind; size: PackSize }; excludePackKeys?: Set<string> }
 ): BoosterPack {
-  const roll = rng.next();
-  let kind: PackKind = 'Arcana';
-  if (roll < 0.28) kind = 'Arcana';
-  else if (roll < 0.54) kind = 'Celestial';
-  else if (roll < 0.78) kind = 'Standard';
-  else if (roll < 0.93) kind = 'Buffoon';
-  else kind = 'Spectral';
+  const buildPack = (kind: PackKind, size: PackSize, variant: number): BoosterPack => {
+    let cost = size === 'Normal' ? 4 : size === 'Jumbo' ? 6 : 8;
+    const factor = typeof discountFactor === 'number' ? discountFactor : discountFactor ? 0.75 : 1;
+    if (factor < 1) cost = Math.max(1, Math.floor(cost * factor));
+    if (kind === 'Celestial' && hasAstronomer) cost = 0;
 
-  const sizeRoll = rng.next();
-  let size: PackSize = 'Normal';
-  if (sizeRoll < 0.62) size = 'Normal';
-  else if (sizeRoll < 0.88) size = 'Jumbo';
-  else size = 'Mega';
+    const choices = kind === 'Buffoon' || kind === 'Spectral' ? (size === 'Normal' ? 2 : 4) : size === 'Normal' ? 3 : 5;
+    const picks = size === 'Mega' ? 2 : 1;
 
-  let cost = size === 'Normal' ? 4 : size === 'Jumbo' ? 6 : 8;
-  const factor = typeof discountFactor === 'number' ? discountFactor : discountFactor ? 0.75 : 1;
-  if (factor < 1) cost = Math.max(1, Math.floor(cost * factor));
-  if (kind === 'Celestial' && hasAstronomer) cost = 0;
-
-  const choices = kind === 'Buffoon' || kind === 'Spectral' ? (size === 'Normal' ? 2 : 4) : size === 'Normal' ? 3 : 5;
-  const picks = size === 'Mega' ? 2 : 1;
-  const maxVar = PACK_VARIANT_COUNTS[kind][size];
-  const variant = rng.int(1, maxVar);
-
-  return {
-    uid: nextUid('pack'),
-    kind,
-    size,
-    cost,
-    choices,
-    picks,
-    variant,
+    return {
+      uid: nextUid('pack'),
+      kind,
+      size,
+      cost,
+      choices,
+      picks,
+      variant,
+    };
   };
+
+  if (options?.forced) {
+    const { kind, size } = options.forced;
+    const variant = rng.int(1, PACK_VARIANT_COUNTS[kind][size]);
+    return buildPack(kind, size, variant);
+  }
+
+  const totalWeight = PACK_WEIGHT_TABLE.reduce((sum, e) => sum + e.weight, 0);
+  for (let attempt = 0; attempt < 25; attempt++) {
+    let roll = rng.next() * totalWeight;
+    let picked = PACK_WEIGHT_TABLE[0];
+    for (const entry of PACK_WEIGHT_TABLE) {
+      roll -= entry.weight;
+      if (roll <= 0) {
+        picked = entry;
+        break;
+      }
+    }
+    const variant = rng.int(1, PACK_VARIANT_COUNTS[picked.kind][picked.size]);
+    const key = `${picked.kind}:${picked.size}:${variant}`;
+    if (!options?.excludePackKeys || !options.excludePackKeys.has(key)) {
+      return buildPack(picked.kind, picked.size, variant);
+    }
+  }
+
+  const fallback = PACK_WEIGHT_TABLE[0];
+  return buildPack(fallback.kind, fallback.size, rng.int(1, PACK_VARIANT_COUNTS[fallback.kind][fallback.size]));
 }
 
 export function buildShopItems(state: RunState, rng: SeededRNG, isInitialShop: boolean): { items: ShopItem[]; consumedTags: string[] } {
@@ -727,6 +802,7 @@ export function buildShopItems(state: RunState, rng: SeededRNG, isInitialShop: b
   const hasIllusion = state.vouchers.includes('illusion');
   const hasShowman = state.jokers.some((j) => !j.debuffed && j.defId === 'showman');
   const ownedJokerIds = new Set(state.jokers.map((j) => j.defId));
+  const usedConsumableIds = new Set<string>();
   const slotCount = 2 + (hasOverstock ? 1 : 0) + (hasOverstockPlus ? 1 : 0);
   const items: ShopItem[] = [];
   const consumedTags: string[] = [];
@@ -753,6 +829,8 @@ export function buildShopItems(state: RunState, rng: SeededRNG, isInitialShop: b
   const wPlaying = hasMagicTrick ? 4 : 0;
   const wSpectral = state.deckId === 'ghost' ? 2 : 0;
   const totalWeight = wJoker + wTarot + wPlanet + wPlaying + wSpectral;
+  const allEnhancements: Enhancement[] = ['bonus', 'mult', 'wild', 'glass', 'steel', 'stone', 'gold', 'lucky'];
+  const allSeals: Seal[] = ['gold', 'red', 'blue', 'purple'];
 
   for (let i = 0; i < slotCount; i++) {
     const tag = tagEffects[i];
@@ -789,7 +867,8 @@ export function buildShopItems(state: RunState, rng: SeededRNG, isInitialShop: b
       const cost = hasCoupon ? 0 : getJokerBuyCost(joker, state.vouchers);
       items.push({ uid: nextUid('shop'), type: 'joker', joker, cost, sold: false });
     } else if (roll < wJoker + wTarot) {
-      const def = rng.pick(TAROT_DEFS);
+      const def = pickUniqueConsumableDef(rng, TAROT_DEFS, state.consumables, hasShowman, usedConsumableIds);
+      usedConsumableIds.add(def.id);
       const cost = hasCoupon ? 0 : discountFactor < 1 ? Math.max(1, Math.floor(def.cost * discountFactor)) : def.cost;
       items.push({
         uid: nextUid('shop'),
@@ -799,7 +878,8 @@ export function buildShopItems(state: RunState, rng: SeededRNG, isInitialShop: b
         sold: false,
       });
     } else if (roll < wJoker + wTarot + wPlanet) {
-      const def = rng.pick(unlockedPlanets);
+      const def = pickUniqueConsumableDef(rng, unlockedPlanets, state.consumables, hasShowman, usedConsumableIds);
+      usedConsumableIds.add(def.id);
       let cost = discountFactor < 1 ? Math.max(1, Math.floor(def.cost * discountFactor)) : def.cost;
       if (hasAstronomer || hasCoupon) cost = 0;
       items.push({
@@ -810,23 +890,20 @@ export function buildShopItems(state: RunState, rng: SeededRNG, isInitialShop: b
         sold: false,
       });
     } else if (roll < wJoker + wTarot + wPlanet + wPlaying) {
-      const enhPool: Enhancement[] = hasIllusion
-        ? ['none', 'none', 'bonus', 'mult', 'wild', 'glass', 'steel', 'stone', 'gold', 'lucky']
-        : ['none'];
-      const sealPool: Seal[] = hasIllusion
-        ? ['none', 'none', 'none', 'gold', 'red', 'blue', 'purple']
-        : ['none'];
-      const ed: Edition = hasIllusion && rng.chance(2, 5) ? rollEdition(rng, editionMult, false) : 'base';
+      const enh: Enhancement = hasIllusion && rng.next() < 0.4 ? rng.pick(allEnhancements) : 'none';
+      const seal: Seal = hasIllusion && rng.next() < 0.2 ? rng.pick(allSeals) : 'none';
+      const ed: Edition = hasIllusion && rng.next() < 0.2 ? rollWeightedEdition(rng) : 'base';
       const card: PlayingCard = {
         id: nextUid('spc'),
         suit: rng.pick(ALL_SUITS),
         rank: rng.pick(ALL_RANKS),
-        enhancement: rng.pick(enhPool),
+        enhancement: enh,
         edition: ed,
-        seal: rng.pick(sealPool),
+        seal,
         bonusChips: 0,
       };
-      const baseCardCost = 1 + (card.enhancement !== 'none' ? 1 : 0) + (card.edition !== 'base' ? 2 : 0) + (card.seal !== 'none' ? 1 : 0);
+      const editionCost = ed === 'foil' ? 2 : ed === 'holo' ? 3 : ed === 'polychrome' ? 5 : 0;
+      const baseCardCost = 1 + editionCost;
       const cost = hasCoupon ? 0 : discountFactor < 1 ? Math.max(1, Math.floor(baseCardCost * discountFactor)) : baseCardCost;
       items.push({
         uid: nextUid('shop'),
@@ -837,7 +914,8 @@ export function buildShopItems(state: RunState, rng: SeededRNG, isInitialShop: b
       });
     } else {
       const spectralsShopPool = SPECTRAL_DEFS.filter((s) => s.id !== 'the_soul' && s.id !== 'black_hole');
-      const def = rng.pick(spectralsShopPool);
+      const def = pickUniqueConsumableDef(rng, spectralsShopPool, state.consumables, hasShowman, usedConsumableIds);
+      usedConsumableIds.add(def.id);
       const cost = hasCoupon ? 0 : discountFactor < 1 ? Math.max(1, Math.floor(def.cost * discountFactor)) : def.cost;
       items.push({
         uid: nextUid('shop'),
@@ -896,10 +974,17 @@ export function enterShop(state: RunState): RunState {
 
   const finalTags = remainingTags.filter((t) => t !== 'd6_tag' && (!consumedVoucherTag || t !== 'voucher_tag'));
 
-  const packs: BoosterPack[] = [
-    generateBoosterPack(rng, discountFactor, hasAstronomer),
-    generateBoosterPack(rng, discountFactor, hasAstronomer),
-  ].map((p) => (hasCoupon ? { ...p, cost: 0 } : p));
+  const hasShowman = state.jokers.some((j) => !j.debuffed && j.defId === 'showman');
+  const pack0 = generateBoosterPack(
+    rng,
+    discountFactor,
+    hasAstronomer,
+    state.round === 1 ? { forced: { kind: 'Buffoon', size: 'Normal' } } : undefined
+  );
+  const excludePackKeys = hasShowman ? undefined : new Set([`${pack0.kind}:${pack0.size}:${pack0.variant}`]);
+  const pack1 = generateBoosterPack(rng, discountFactor, hasAstronomer, { excludePackKeys });
+
+  const packs: BoosterPack[] = [pack0, pack1].map((p) => (hasCoupon ? { ...p, cost: 0 } : p));
 
   const chaosCount = state.jokers.filter((j) => !j.debuffed && j.defId === 'chaos_the_clown').length;
   const hasD6 = state.activeTags.includes('d6_tag');
@@ -929,19 +1014,19 @@ export function generatePackOptions(pack: BoosterPack, state: RunState, rng: See
   const usedIds = new Set<string>();
   const unlockedPlanets = getUnlockedPlanets(state);
   const normalSpectrals = SPECTRAL_DEFS.filter((s) => s.id !== 'the_soul' && s.id !== 'black_hole');
+  const allEnhancements: Enhancement[] = ['bonus', 'mult', 'wild', 'glass', 'steel', 'stone', 'gold', 'lucky'];
+  const allSeals: Seal[] = ['gold', 'red', 'blue', 'purple'];
 
   for (let i = 0; i < pack.choices; i++) {
     if (pack.kind === 'Arcana') {
       if (rng.chance(3, 1000)) {
         options.push({ uid: nextUid('po'), type: 'consumable', consumable: { uid: nextUid('c'), defId: 'the_soul', edition: 'base' }, taken: false });
       } else if (hasOmenGlobe && rng.chance(1, 5)) {
-        const pool = hasShowman ? normalSpectrals : normalSpectrals.filter((s) => !usedIds.has(s.id));
-        const def = rng.pick(pool.length > 0 ? pool : normalSpectrals);
+        const def = pickUniqueConsumableDef(rng, normalSpectrals, state.consumables, hasShowman, usedIds);
         usedIds.add(def.id);
         options.push({ uid: nextUid('po'), type: 'consumable', consumable: { uid: nextUid('c'), defId: def.id, edition: 'base' }, taken: false });
       } else {
-        const pool = hasShowman ? TAROT_DEFS : TAROT_DEFS.filter((t) => !usedIds.has(t.id));
-        const def = rng.pick(pool.length > 0 ? pool : TAROT_DEFS);
+        const def = pickUniqueConsumableDef(rng, TAROT_DEFS, state.consumables, hasShowman, usedIds);
         usedIds.add(def.id);
         options.push({ uid: nextUid('po'), type: 'consumable', consumable: { uid: nextUid('c'), defId: def.id, edition: 'base' }, taken: false });
       }
@@ -953,8 +1038,7 @@ export function generatePackOptions(pack: BoosterPack, state: RunState, rng: See
         usedIds.add(def.id);
         options.push({ uid: nextUid('po'), type: 'consumable', consumable: { uid: nextUid('c'), defId: def.id, edition: 'base' }, taken: false });
       } else {
-        const pool = hasShowman ? unlockedPlanets : unlockedPlanets.filter((p) => !usedIds.has(p.id));
-        const def = rng.pick(pool.length > 0 ? pool : unlockedPlanets);
+        const def = pickUniqueConsumableDef(rng, unlockedPlanets, state.consumables, hasShowman, usedIds);
         usedIds.add(def.id);
         options.push({ uid: nextUid('po'), type: 'consumable', consumable: { uid: nextUid('c'), defId: def.id, edition: 'base' }, taken: false });
       }
@@ -964,8 +1048,7 @@ export function generatePackOptions(pack: BoosterPack, state: RunState, rng: See
       } else if (rng.chance(3, 1000)) {
         options.push({ uid: nextUid('po'), type: 'consumable', consumable: { uid: nextUid('c'), defId: 'black_hole', edition: 'base' }, taken: false });
       } else {
-        const pool = hasShowman ? normalSpectrals : normalSpectrals.filter((s) => !usedIds.has(s.id));
-        const def = rng.pick(pool.length > 0 ? pool : normalSpectrals);
+        const def = pickUniqueConsumableDef(rng, normalSpectrals, state.consumables, hasShowman, usedIds);
         usedIds.add(def.id);
         options.push({ uid: nextUid('po'), type: 'consumable', consumable: { uid: nextUid('c'), defId: def.id, edition: 'base' }, taken: false });
       }
@@ -984,15 +1067,15 @@ export function generatePackOptions(pack: BoosterPack, state: RunState, rng: See
     } else {
       const suit = rng.pick(ALL_SUITS);
       const rank = rng.pick(ALL_RANKS);
-      const enhancements: Enhancement[] = ['none', 'none', 'none', 'bonus', 'mult', 'wild', 'glass', 'steel', 'stone', 'gold', 'lucky'];
-      const seals: Seal[] = ['none', 'none', 'none', 'none', 'gold', 'red', 'blue', 'purple'];
+      const enhancement: Enhancement = rng.next() < 0.4 ? rng.pick(allEnhancements) : 'none';
+      const seal: Seal = rng.next() < 0.2 ? rng.pick(allSeals) : 'none';
       const card: PlayingCard = {
         id: nextUid('pc'),
         suit,
         rank,
-        enhancement: rng.pick(enhancements),
-        edition: rollEdition(rng, editionMult, false),
-        seal: rng.pick(seals),
+        enhancement,
+        edition: rollEdition(rng, editionMult * 2, false),
+        seal,
         bonusChips: 0,
       };
       options.push({ uid: nextUid('po'), type: 'playing_card', playingCard: card, taken: false });
@@ -1315,13 +1398,20 @@ export function applyConsumableEffect(
   } else if (defId === 'strength') {
     updateSelectedCards((c) => ({ ...c, rank: (c.rank === 14 ? 2 : c.rank + 1) as Rank }));
   } else if (defId === 'the_hanged_man') {
-    const destroyedFaces = next.hand.filter((c) => selectedSet.has(c.id) && isFaceCard(c, hasPareidolia)).length;
+    const destroyedCards = next.hand.filter((c) => selectedSet.has(c.id));
+    const destroyedFaces = destroyedCards.filter((c) => isFaceCard(c, hasPareidolia)).length;
+    const destroyedGlass = destroyedCards.filter((c) => c.enhancement === 'glass').length;
     next.hand = next.hand.filter((c) => !selectedSet.has(c.id));
     next.fullDeck = next.fullDeck.filter((c) => !selectedSet.has(c.id));
-    if (destroyedFaces > 0) {
-      next.jokers = next.jokers.map((j) =>
-        !j.debuffed && j.defId === 'canio' ? { ...j, stateValue: j.stateValue + destroyedFaces } : j
-      );
+    if (destroyedFaces > 0 || destroyedGlass > 0) {
+      next.jokers = next.jokers.map((j) => {
+        if (j.debuffed) return j;
+        if (j.defId === 'canio' && destroyedFaces > 0) return { ...j, stateValue: j.stateValue + destroyedFaces };
+        if (j.defId === 'glass_joker' && destroyedGlass > 0) {
+          return { ...j, stateValue: Math.round((j.stateValue + destroyedGlass * 0.75) * 10000) / 10000 };
+        }
+        return j;
+      });
     }
   } else if (defId === 'death') {
     const idxA = next.hand.findIndex((c) => c.id === selectedCardIds[0]);
@@ -1347,15 +1437,21 @@ export function applyConsumableEffect(
   } else if (defId === 'the_high_priestess') {
     const addCount = Math.max(0, Math.min(2, getEffectiveMaxConsumables(next) - next.consumables.length));
     const created: ConsumableInstance[] = [];
+    const batchIds = new Set<string>();
     for (let i = 0; i < addCount; i++) {
-      created.push({ uid: nextUid('pl'), defId: rng.pick(unlockedPlanets).id, edition: 'base' });
+      const pDef = pickUniqueConsumableDef(rng, unlockedPlanets, next.consumables, hasShowman, batchIds);
+      batchIds.add(pDef.id);
+      created.push({ uid: nextUid('pl'), defId: pDef.id, edition: 'base' });
     }
     next.consumables = [...next.consumables, ...created];
   } else if (defId === 'the_emperor') {
     const addCount = Math.max(0, Math.min(2, getEffectiveMaxConsumables(next) - next.consumables.length));
     const created: ConsumableInstance[] = [];
+    const batchIds = new Set<string>();
     for (let i = 0; i < addCount; i++) {
-      created.push({ uid: nextUid('tr'), defId: rng.pick(TAROT_DEFS).id, edition: 'base' });
+      const tDef = pickUniqueConsumableDef(rng, TAROT_DEFS, next.consumables, hasShowman, batchIds);
+      batchIds.add(tDef.id);
+      created.push({ uid: nextUid('tr'), defId: tDef.id, edition: 'base' });
     }
     next.consumables = [...next.consumables, ...created];
   } else if (defId === 'wheel_of_fortune') {
@@ -1364,7 +1460,7 @@ export function applyConsumableEffect(
     const oops = next.jokers.filter((j) => !j.debuffed && j.defId === 'oops_all_6s').length;
     if (rng.chance(Math.pow(2, oops), 4)) {
       const target = rng.pick(eligible);
-      const ed = rng.pick(['foil', 'holo', 'polychrome'] as Edition[]);
+      const ed = rollWeightedEdition(rng);
       next.jokers = next.jokers.map((j) => (j.uid === target.uid ? { ...j, edition: ed } : j));
     } else {
       next.rngState = rng.state;
@@ -1404,7 +1500,7 @@ export function applyConsumableEffect(
     if (targetCard && targetCard.edition !== 'base') {
       return { nextState: state, success: false, message: 'Card already has an edition' };
     }
-    const ed = rng.pick(['foil', 'holo', 'polychrome'] as Edition[]);
+    const ed = rollWeightedEdition(rng);
     updateSelectedCards((c) => ({ ...c, edition: ed }));
   } else if (defId === 'sigil') {
     const s = rng.pick(ALL_SUITS);
@@ -1428,14 +1524,21 @@ export function applyConsumableEffect(
   } else if (defId === 'immolate') {
     const shuffledHand = rng.shuffle(next.hand);
     const toDestroy = new Set(shuffledHand.slice(0, 5).map((c) => c.id));
-    const destroyedFaces = next.hand.filter((c) => toDestroy.has(c.id) && isFaceCard(c, hasPareidolia)).length;
+    const destroyedCards = next.hand.filter((c) => toDestroy.has(c.id));
+    const destroyedFaces = destroyedCards.filter((c) => isFaceCard(c, hasPareidolia)).length;
+    const destroyedGlass = destroyedCards.filter((c) => c.enhancement === 'glass').length;
     next.hand = next.hand.filter((c) => !toDestroy.has(c.id));
     next.fullDeck = next.fullDeck.filter((c) => !toDestroy.has(c.id));
     next.money += 20;
-    if (destroyedFaces > 0) {
-      next.jokers = next.jokers.map((j) =>
-        !j.debuffed && j.defId === 'canio' ? { ...j, stateValue: j.stateValue + destroyedFaces } : j
-      );
+    if (destroyedFaces > 0 || destroyedGlass > 0) {
+      next.jokers = next.jokers.map((j) => {
+        if (j.debuffed) return j;
+        if (j.defId === 'canio' && destroyedFaces > 0) return { ...j, stateValue: j.stateValue + destroyedFaces };
+        if (j.defId === 'glass_joker' && destroyedGlass > 0) {
+          return { ...j, stateValue: Math.round((j.stateValue + destroyedGlass * 0.75) * 10000) / 10000 };
+        }
+        return j;
+      });
     }
   } else if (defId === 'ankh') {
     if (next.jokers.length === 0) return { nextState: state, success: false };
@@ -1454,12 +1557,18 @@ export function applyConsumableEffect(
     if (next.hand.length === 0) return { nextState: state, success: false, message: 'No cards in hand' };
     const victim = rng.pick(next.hand);
     const destroyedFaces = isFaceCard(victim, hasPareidolia) ? 1 : 0;
+    const destroyedGlass = victim.enhancement === 'glass' ? 1 : 0;
     next.hand = next.hand.filter((c) => c.id !== victim.id);
     next.fullDeck = next.fullDeck.filter((c) => c.id !== victim.id);
-    if (destroyedFaces > 0) {
-      next.jokers = next.jokers.map((j) =>
-        !j.debuffed && j.defId === 'canio' ? { ...j, stateValue: j.stateValue + destroyedFaces } : j
-      );
+    if (destroyedFaces > 0 || destroyedGlass > 0) {
+      next.jokers = next.jokers.map((j) => {
+        if (j.debuffed) return j;
+        if (j.defId === 'canio' && destroyedFaces > 0) return { ...j, stateValue: j.stateValue + destroyedFaces };
+        if (j.defId === 'glass_joker' && destroyedGlass > 0) {
+          return { ...j, stateValue: Math.round((j.stateValue + destroyedGlass * 0.75) * 10000) / 10000 };
+        }
+        return j;
+      });
     }
 
     const enhancementsPool: Enhancement[] = ['bonus', 'mult', 'wild', 'glass', 'steel', 'gold', 'lucky'];

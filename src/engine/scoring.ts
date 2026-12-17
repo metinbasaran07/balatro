@@ -89,7 +89,8 @@ export function calculateHandScore(
   state: RunState,
   playedCards: PlayingCard[],
   heldCards: PlayingCard[],
-  disabledJokerUid?: string | null
+  disabledJokerUid?: string | null,
+  options?: { isDisallowedHand?: boolean; hookTriggered?: boolean }
 ): ScoreCalculationResult {
   const rng = new SeededRNG(state.rngState);
   const jokers = state.jokers.map((j) => ({ ...j }));
@@ -117,6 +118,58 @@ export function calculateHandScore(
       : handType === state.mostPlayedHand;
 
   const steps: ScoringStep[] = [];
+
+  if (options?.isDisallowedHand) {
+    let disallowedMoneyDelta = 0;
+    if (bossId === 'the_tooth') {
+      disallowedMoneyDelta -= playedCards.length;
+      steps.push({
+        sourceType: 'boss_effect',
+        label: `-$${playedCards.length}`,
+        deltaMoney: -playedCards.length,
+        chipsAfter: 0,
+        multAfter: 0,
+        triggerKind: 'money',
+      });
+    }
+    if (bossId) {
+      for (let ji = 0; ji < jokers.length; ji++) {
+        if (!isActive(jokers[ji])) continue;
+        if (jokers[ji].defId === 'matador') {
+          disallowedMoneyDelta += 8;
+          steps.push({
+            sourceType: 'joker',
+            sourceUid: jokers[ji].uid,
+            label: '+$8',
+            deltaMoney: 8,
+            chipsAfter: 0,
+            multAfter: 0,
+            triggerKind: 'money',
+          });
+        }
+      }
+    }
+    return {
+      handType,
+      scoringCardIds: new Set<string>(),
+      steps,
+      finalChips: 0,
+      finalMult: 0,
+      totalScore: 0,
+      moneyDelta: disallowedMoneyDelta,
+      shatteredCardIds: [],
+      destroyedPlayedCardIds: [],
+      updatedJokers: jokers,
+      updatedCards,
+      dnaCopies: 0,
+      vagabondTarots: 0,
+      createTarotsCount: 0,
+      createSpectralsCount: 0,
+      upgradePlayedHand: false,
+      armLevelDown: false,
+      oxResetMoney: false,
+    };
+  }
 
   // Space Joker check (1 in 4 chance to upgrade played hand before scoring)
   let upgradePlayedHand = false;
@@ -208,11 +261,9 @@ export function calculateHandScore(
     const anyDebuffedPlayed = playedCards.some((c) => c.debuffed);
     const bossTriggered =
       anyDebuffedPlayed ||
-      bossId === 'the_hook' ||
+      (bossId === 'the_hook' && (options?.hookTriggered || heldCards.length > 0)) ||
       bossId === 'the_flint' ||
       bossId === 'the_tooth' ||
-      bossId === 'the_fish' ||
-      bossId === 'the_serpent' ||
       (bossId === 'the_arm' && effectiveLevelInfo.level > 1) ||
       (bossId === 'the_ox' && isMostPlayedHand);
     if (bossTriggered) {
@@ -314,10 +365,10 @@ export function calculateHandScore(
     }
   }
 
-  // To Do List: earn $4 if hand matches state.toDoHand
+  // To Do List: earn $4 if hand matches state.toDoHand (Blueprint/Brainstorm compatible)
   if (handType === state.toDoHand) {
     for (let ji = 0; ji < jokers.length; ji++) {
-      if (isActive(jokers[ji]) && jokers[ji].defId === 'to_do_list') {
+      if (isActive(jokers[ji]) && resolveEffectiveJokerDefId(jokers, ji, disabledJokerUid) === 'to_do_list') {
         moneyDelta += 4;
         steps.push({
           sourceType: 'joker',

@@ -51,7 +51,7 @@ import {
   isBossEffectActive,
   pickBossForAnte,
   pickRandomJokerDef,
-  rollStakeStickers,
+  pickUniqueConsumableDef,
   sortCards,
   startBlind,
 } from './engine/gameLogic';
@@ -505,8 +505,8 @@ export default function App() {
     setSelectedCardIds(ceruleanLockedId ? [ceruleanLockedId] : []);
   };
 
-  const getPlayBlockReason = (): string | null => {
-    if (!run || selectedHandCards.length === 0) return 'no_cards';
+  const getDisallowedHandReason = (): string | null => {
+    if (!run || selectedHandCards.length === 0) return null;
     if (isBossEffectActive(run)) {
       if (run.bossBlindId === 'the_psychic' && selectedHandCards.length !== 5) {
         return t.mustPlay5;
@@ -589,10 +589,11 @@ export default function App() {
 
   const handlePlayHand = async () => {
     if (!run || isScoring || run.handsLeft <= 0 || selectedHandCards.length === 0) return;
-    const blockReason = getPlayBlockReason();
-    if (blockReason) {
-      notify(blockReason);
-      return;
+    const disallowedReason = getDisallowedHandReason();
+    const isDisallowedHand = disallowedReason !== null;
+    if (isDisallowedHand) {
+      audio.nope();
+      notify(`${lang === 'tr' ? 'Geçersiz El!' : 'Not Allowed!'} (${disallowedReason})`);
     }
 
     scoringAbortRef.current = false;
@@ -602,7 +603,7 @@ export default function App() {
 
     const played = selectedHandCards.map((c) => ({ ...c, faceDown: false }));
     const playedSet = new Set(played.map((c) => c.id));
-    const held = run.hand.filter((c) => !playedSet.has(c.id));
+    const heldBeforeHook = run.hand.filter((c) => !playedSet.has(c.id));
 
     let disabledUid = crimsonDisabledUid;
     if (isBossEffectActive(run) && run.bossBlindId === 'crimson_heart' && run.jokers.length > 0) {
@@ -615,24 +616,125 @@ export default function App() {
       setCrimsonDisabledUid(disabledUid);
     }
 
-    const result = calculateHandScore(run, played, held, disabledUid);
+    const preRng = new SeededRNG(run.rngState + 991);
+    const bossActive = isBossEffectActive(run);
+
+    // The Hook: discards 2 random held cards before scoring
+    let heldAfterHook = heldBeforeHook;
+    let hookDiscarded: PlayingCard[] = [];
+    if (bossActive && run.bossBlindId === 'the_hook' && heldBeforeHook.length > 0) {
+      const shuffledHeld = preRng.shuffle(heldBeforeHook);
+      hookDiscarded = shuffledHeld.slice(0, 2);
+      const hookDrop = new Set(hookDiscarded.map((c) => c.id));
+      heldAfterHook = heldBeforeHook.filter((c) => !hookDrop.has(c.id));
+    }
+
+    const hasShowman = run.jokers.some((j) => !j.debuffed && j.uid !== disabledUid && j.defId === 'showman');
+    const hasSmeared = run.jokers.some((j) => !j.debuffed && j.uid !== disabledUid && j.defId === 'smeared_joker');
+    let hookMoneyDelta = 0;
+    let hookHitRoadAdd = 0;
+    const hookConsumables = [...run.consumables];
+    let stateForScoring: RunState = run;
+
+    if (hookDiscarded.length > 0) {
+      const rebateCount = run.jokers.filter(
+        (j, ji) => !j.debuffed && j.uid !== disabledUid && resolveEffectiveJokerDefId(run.jokers, ji, disabledUid) === 'mail_in_rebate'
+      ).length;
+      if (rebateCount > 0) {
+        const matches = hookDiscarded.filter((c) => c.enhancement !== 'stone' && c.rank === run.mailInRank).length;
+        hookMoneyDelta += matches * 5 * rebateCount;
+      }
+
+      if (run.jokers.some((j) => !j.debuffed && j.uid !== disabledUid && j.defId === 'hit_the_road')) {
+        const jacks = hookDiscarded.filter((c) => c.enhancement !== 'stone' && c.rank === 11).length;
+        hookHitRoadAdd = jacks * 0.5;
+      }
+
+      for (const hc of hookDiscarded) {
+        if (
+          hc.seal === 'purple' &&
+          !hc.debuffed &&
+          hookConsumables.length < getEffectiveMaxConsumables({ ...run, consumables: hookConsumables })
+        ) {
+          const tDef = pickUniqueConsumableDef(preRng, TAROT_DEFS, hookConsumables, hasShowman);
+          hookConsumables.push({ uid: nextUid('tar'), defId: tDef.id, edition: 'base' });
+        }
+      }
+
+      const hookUpdatedJokers: typeof run.jokers = [];
+      for (const j of run.jokers) {
+        if (j.debuffed || j.uid === disabledUid) {
+          hookUpdatedJokers.push(j);
+          continue;
+        }
+        if (j.defId === 'yorick') {
+          let left = (j.stateValue2 ?? 23) - hookDiscarded.length;
+          let xmult = j.stateValue;
+          while (left <= 0) {
+            xmult += 1;
+            left += 23;
+          }
+          hookUpdatedJokers.push({ ...j, stateValue: xmult, stateValue2: left });
+        } else if (j.defId === 'ramen') {
+          const nextVal = Number((j.stateValue - hookDiscarded.length * 0.01).toFixed(2));
+          if (nextVal <= 1 && !j.eternal) {
+            notify('Ramen finished!');
+            continue;
+          }
+          hookUpdatedJokers.push({ ...j, stateValue: Math.max(1, nextVal) });
+        } else if (j.defId === 'castle') {
+          const castleMatches = hookDiscarded.filter(
+            (c) =>
+              c.enhancement !== 'stone' &&
+              ((!c.debuffed && c.enhancement === 'wild') ||
+                c.suit === run.castleSuit ||
+                (hasSmeared &&
+                  (((c.suit === 'hearts' || c.suit === 'diamonds') &&
+                    (run.castleSuit === 'hearts' || run.castleSuit === 'diamonds')) ||
+                    ((c.suit === 'spades' || c.suit === 'clubs') &&
+                      (run.castleSuit === 'spades' || run.castleSuit === 'clubs')))))
+          ).length;
+          hookUpdatedJokers.push({ ...j, stateValue: j.stateValue + castleMatches * 3 });
+        } else {
+          hookUpdatedJokers.push(j);
+        }
+      }
+
+      stateForScoring = {
+        ...run,
+        money: run.money + hookMoneyDelta,
+        hitTheRoadMult: Number((run.hitTheRoadMult + hookHitRoadAdd).toFixed(2)),
+        jokers: hookUpdatedJokers,
+        consumables: hookConsumables,
+      };
+    }
+
+    const result = calculateHandScore(stateForScoring, played, heldAfterHook, disabledUid, {
+      isDisallowedHand,
+      hookTriggered: hookDiscarded.length > 0,
+    });
 
     setScoringPlayedCards(played);
     setScoringCardIdSet(result.scoringCardIds);
     setSelectedCardIds([]);
 
-    const baseInfo = run.handLevels[result.handType];
-    const baseStats = getHandStats(
-      result.upgradePlayedHand ? { ...baseInfo, level: baseInfo.level + 1 } : baseInfo
-    );
-    let initChips = baseStats.chips;
-    let initMult = baseStats.mult;
-    if (isBossEffectActive(run) && run.bossBlindId === 'the_flint') {
-      initChips = Math.max(1, Math.floor(initChips / 2));
-      initMult = Math.max(1, Math.floor(initMult / 2));
+    if (isDisallowedHand) {
+      setAnimChips(0);
+      setAnimMult(0);
+    } else {
+      const baseInfo = run.handLevels[result.handType];
+      const baseStats = getHandStats(
+        result.upgradePlayedHand ? { ...baseInfo, level: baseInfo.level + 1 } : baseInfo
+      );
+      let initChips = baseStats.chips;
+      let initMult = baseStats.mult;
+      if (isBossEffectActive(run) && run.bossBlindId === 'the_flint') {
+        initChips = Math.max(1, Math.floor(initChips / 2));
+        initMult = Math.max(1, Math.floor(initMult / 2));
+      }
+      setAnimChips(initChips);
+      setAnimMult(initMult);
     }
-    setAnimChips(initChips);
-    setAnimMult(initMult);
 
     const stepDelay = Math.max(72, Math.floor(270 / settings.gameSpeed));
 
@@ -686,18 +788,28 @@ export default function App() {
     setScoreSlam(null);
     setIsScoring(false);
 
-    const rng = new SeededRNG(run.rngState + 991);
+    const rng = preRng;
     const removedSet = new Set([...result.shatteredCardIds, ...result.destroyedPlayedCardIds]);
+    const shatteredSet = new Set(result.shatteredCardIds);
+    const nonShatterDestroyedSet = new Set(result.destroyedPlayedCardIds.filter((id) => !shatteredSet.has(id)));
     const hasPareidolia = result.updatedJokers.some((j) => !j.debuffed && j.defId === 'pareidolia');
     const destroyedFacesCount = played.filter(
       (c) => removedSet.has(c.id) && isFaceCard(c, hasPareidolia)
     ).length;
+    const nonShatterDestroyedGlassCount = played.filter(
+      (c) => nonShatterDestroyedSet.has(c.id) && c.enhancement === 'glass'
+    ).length;
 
-    let nextJokers = result.updatedJokers.map((j) =>
-      !j.debuffed && j.defId === 'canio' && destroyedFacesCount > 0
-        ? { ...j, stateValue: j.stateValue + destroyedFacesCount }
-        : j
-    );
+    let nextJokers = result.updatedJokers.map((j) => {
+      if (j.debuffed) return j;
+      if (j.defId === 'canio' && destroyedFacesCount > 0) {
+        return { ...j, stateValue: j.stateValue + destroyedFacesCount };
+      }
+      if (j.defId === 'glass_joker' && nonShatterDestroyedGlassCount > 0) {
+        return { ...j, stateValue: Math.round((j.stateValue + nonShatterDestroyedGlassCount * 0.75) * 10000) / 10000 };
+      }
+      return j;
+    });
 
     let nextFullDeck = run.fullDeck
       .filter((c) => !removedSet.has(c.id))
@@ -723,13 +835,15 @@ export default function App() {
       }
     }
 
-    const nextConsumables = [...run.consumables];
+    const nextConsumables = [...hookConsumables];
+    const hasShowmanAfter = nextJokers.some((j) => !j.debuffed && j.defId === 'showman');
     const totalTarots = result.vagabondTarots + result.createTarotsCount;
     for (let i = 0; i < totalTarots; i++) {
       if (nextConsumables.length < getEffectiveMaxConsumables({ ...run, consumables: nextConsumables })) {
+        const tDef = pickUniqueConsumableDef(rng, TAROT_DEFS, nextConsumables, hasShowmanAfter);
         nextConsumables.push({
           uid: nextUid('tar'),
-          defId: rng.pick(TAROT_DEFS).id,
+          defId: tDef.id,
           edition: 'base',
         });
       }
@@ -737,24 +851,27 @@ export default function App() {
     const normalSpectrals = SPECTRAL_DEFS.filter((s) => s.id !== 'the_soul' && s.id !== 'black_hole');
     for (let i = 0; i < result.createSpectralsCount; i++) {
       if (nextConsumables.length < getEffectiveMaxConsumables({ ...run, consumables: nextConsumables })) {
+        const sDef = pickUniqueConsumableDef(rng, normalSpectrals, nextConsumables, hasShowmanAfter);
         nextConsumables.push({
           uid: nextUid('spec'),
-          defId: rng.pick(normalSpectrals).id,
+          defId: sDef.id,
           edition: 'base',
         });
       }
     }
 
     const nextHandLevels = { ...run.handLevels };
-    const curLevelInfo = nextHandLevels[result.handType];
-    let updatedLvl = curLevelInfo.level;
-    if (result.upgradePlayedHand) updatedLvl += 1;
-    if (result.armLevelDown) updatedLvl = Math.max(1, updatedLvl - 1);
-    nextHandLevels[result.handType] = {
-      ...curLevelInfo,
-      level: updatedLvl,
-      timesPlayed: curLevelInfo.timesPlayed + 1,
-    };
+    if (!isDisallowedHand) {
+      const curLevelInfo = nextHandLevels[result.handType];
+      let updatedLvl = curLevelInfo.level;
+      if (result.upgradePlayedHand) updatedLvl += 1;
+      if (result.armLevelDown) updatedLvl = Math.max(1, updatedLvl - 1);
+      nextHandLevels[result.handType] = {
+        ...curLevelInfo,
+        level: updatedLvl,
+        timesPlayed: curLevelInfo.timesPlayed + 1,
+      };
+    }
 
     let mostPlayed: PokerHandType = run.mostPlayedHand;
     let bestCount = -1;
@@ -766,37 +883,31 @@ export default function App() {
     });
 
     const nextRoundScore = run.roundScore + result.totalScore;
-    const nextMoney = (result.oxResetMoney ? 0 : run.money) + result.moneyDelta;
+    const nextMoney = (result.oxResetMoney ? 0 : stateForScoring.money) + result.moneyDelta;
     const nextHandsLeft = run.handsLeft - 1;
 
     const keptPlayed = played
       .filter((c) => !removedSet.has(c.id))
       .map((c) => result.updatedCards.get(c.id) ?? c);
 
-    let nextHand = bonusDrawnCards.length > 0 ? [...held, ...bonusDrawnCards] : [...held];
-    let nextDiscard = [...run.discardPile, ...keptPlayed];
-
-    const bossActive = isBossEffectActive(run);
-    if (nextRoundScore < run.targetScore && nextHandsLeft > 0 && bossActive && run.bossBlindId === 'the_hook') {
-      const shuffledHeld = rng.shuffle(nextHand);
-      const hookDrop = new Set(shuffledHeld.slice(0, 2).map((c) => c.id));
-      nextDiscard = [...nextDiscard, ...nextHand.filter((c) => hookDrop.has(c.id))];
-      nextHand = nextHand.filter((c) => !hookDrop.has(c.id));
-    }
+    const nextHand = bonusDrawnCards.length > 0 ? [...heldAfterHook, ...bonusDrawnCards] : [...heldAfterHook];
+    const nextDiscard = [...run.discardPile, ...keptPlayed, ...hookDiscarded];
 
     const nextHeartsPlayedSet = new Set(run.heartsPlayedIdsThisRound ?? []);
-    for (const c of played) {
-      if (c.enhancement !== 'stone' && (c.suit === 'hearts' || c.enhancement === 'wild')) {
-        nextHeartsPlayedSet.add(c.id);
+    if (!isDisallowedHand) {
+      for (const c of played) {
+        if (c.enhancement !== 'stone' && (c.suit === 'hearts' || c.enhancement === 'wild')) {
+          nextHeartsPlayedSet.add(c.id);
+        }
       }
     }
     const heartsInDeck = nextFullDeck.filter((c) => c.enhancement !== 'stone' && c.suit === 'hearts');
     const playedAllHeartsInDeckThisRound =
       heartsInDeck.length > 0 && heartsInDeck.every((c) => nextHeartsPlayedSet.has(c.id));
     const playedFaceCardsCount = played.filter((c) => isFaceCard(c, hasPareidolia)).length;
-    const playedAllGold5 = played.length === 5 && played.every((c) => c.enhancement === 'gold');
+    const playedAllGold5 = !isDisallowedHand && played.length === 5 && played.every((c) => c.enhancement === 'gold');
     const playedFourSevenClubs =
-      played.filter((c) => c.enhancement !== 'stone' && c.rank === 7 && c.suit === 'clubs').length >= 4;
+      !isDisallowedHand && played.filter((c) => c.enhancement !== 'stone' && c.rank === 7 && c.suit === 'clubs').length >= 4;
 
     const baseStateForDraw: RunState = {
       ...run,
@@ -805,8 +916,11 @@ export default function App() {
       roundScore: nextRoundScore,
       handsLeft: nextHandsLeft,
       handsPlayedThisRound: run.handsPlayedThisRound + 1,
-      lastHandTypeThisRound: result.handType,
-      playedHandTypesThisRound: [...run.playedHandTypesThisRound, result.handType],
+      hitTheRoadMult: stateForScoring.hitTheRoadMult,
+      lastHandTypeThisRound: isDisallowedHand ? run.lastHandTypeThisRound : result.handType,
+      playedHandTypesThisRound: isDisallowedHand
+        ? run.playedHandTypesThisRound
+        : [...run.playedHandTypesThisRound, result.handType],
       mostPlayedHand: mostPlayed,
       fullDeck: nextFullDeck,
       jokers: nextJokers,
@@ -817,9 +931,10 @@ export default function App() {
       stats: {
         ...run.stats,
         handsPlayed: run.stats.handsPlayed + 1,
+        cardsDiscarded: run.stats.cardsDiscarded + hookDiscarded.length,
         bestHandScore: Math.max(run.stats.bestHandScore, result.totalScore),
         bestHandName:
-          result.totalScore >= run.stats.bestHandScore
+          result.totalScore >= run.stats.bestHandScore && !isDisallowedHand
             ? lang === 'tr'
               ? POKER_HAND_NAMES_TR[result.handType]
               : result.handType
@@ -829,7 +944,7 @@ export default function App() {
 
     const handProgressPayload: ProgressEventPayload = {
       handScore: result.totalScore,
-      playedHandType: result.handType,
+      playedHandType: isDisallowedHand ? undefined : result.handType,
       playedCardsCount: played.length,
       playedFaceCardsCount,
       playedAllGold5,
@@ -963,6 +1078,7 @@ export default function App() {
     const hitRoadAdd = jacksDiscarded * 0.5;
 
     // Purple Seal creates Tarot
+    const hasShowman = run.jokers.some((j) => !j.debuffed && j.defId === 'showman');
     const nextConsumables = [...run.consumables];
     for (const dc of discarded) {
       if (
@@ -970,9 +1086,10 @@ export default function App() {
         !dc.debuffed &&
         nextConsumables.length < getEffectiveMaxConsumables({ ...run, consumables: nextConsumables })
       ) {
+        const tDef = pickUniqueConsumableDef(rng, TAROT_DEFS, nextConsumables, hasShowman);
         nextConsumables.push({
           uid: nextUid('tar'),
-          defId: rng.pick(TAROT_DEFS).id,
+          defId: tDef.id,
           edition: 'base',
         });
       }
@@ -980,8 +1097,10 @@ export default function App() {
 
     const destroyedFaceByTrading =
       tradingDestroyId && isFaceCard(discarded[0], hasPareidolia) ? 1 : 0;
+    const destroyedGlassByTrading =
+      tradingDestroyId && discarded[0].enhancement === 'glass' ? 1 : 0;
 
-    // Update Jokers on discard (Green Joker, Yorick, Ramen, Castle, Canio)
+    // Update Jokers on discard (Green Joker, Yorick, Ramen, Castle, Canio, Glass Joker)
     const nextJokers: typeof run.jokers = [];
     for (const j of run.jokers) {
       if (j.debuffed) {
@@ -1020,6 +1139,11 @@ export default function App() {
         nextJokers.push({ ...j, stateValue: j.stateValue + castleMatches * 3 });
       } else if (j.defId === 'canio' && destroyedFaceByTrading > 0) {
         nextJokers.push({ ...j, stateValue: j.stateValue + destroyedFaceByTrading });
+      } else if (j.defId === 'glass_joker' && destroyedGlassByTrading > 0) {
+        nextJokers.push({
+          ...j,
+          stateValue: Math.round((j.stateValue + destroyedGlassByTrading * 0.75) * 10000) / 10000,
+        });
       } else {
         nextJokers.push(j);
       }
@@ -1095,6 +1219,7 @@ export default function App() {
 
   const triggerHallucinationForPack = (state: RunState, rng: SeededRNG): RunState => {
     const nextConsumables = [...state.consumables];
+    const hasShowman = state.jokers.some((j) => !j.debuffed && j.defId === 'showman');
     const oopsCount = state.jokers.filter((j) => !j.debuffed && j.defId === 'oops_all_6s').length;
     const probMult = Math.pow(2, oopsCount);
     const hallCount = state.jokers.filter(
@@ -1105,9 +1230,10 @@ export default function App() {
         rng.chance(1 * probMult, 2) &&
         nextConsumables.length < getEffectiveMaxConsumables({ ...state, consumables: nextConsumables })
       ) {
+        const tDef = pickUniqueConsumableDef(rng, TAROT_DEFS, nextConsumables, hasShowman);
         nextConsumables.push({
           uid: nextUid('hal'),
-          defId: rng.pick(TAROT_DEFS).id,
+          defId: tDef.id,
           edition: 'base',
         });
       }
@@ -1215,16 +1341,9 @@ export default function App() {
           if (next.jokers.length >= getEffectiveMaxJokers(next)) break;
           const def = pickRandomJokerDef(rng, 'Common', ownedIds, next.grosMichelExtinct, hasShowman);
           if (!hasShowman) ownedIds.add(def.id);
-          const stickers = rollStakeStickers(def.id, next.stakeId, rng);
           next.jokers = [
             ...next.jokers,
-            createJokerInstance(
-              def.id,
-              'base',
-              stickers.eternal,
-              stickers.perishableRoundsLeft,
-              stickers.rental
-            ),
+            createJokerInstance(def.id, 'base', false),
           ];
           added++;
         }
@@ -1439,7 +1558,8 @@ export default function App() {
       const isPlanet = PLANET_DEFS.some((pd) => pd.id === item.consumable!.defId);
 
       if (buyAndUse) {
-        const res = applyConsumableEffect(run, item.consumable.defId, []);
+        const stateAfterPay: RunState = { ...run, money: run.money - item.cost };
+        const res = applyConsumableEffect(stateAfterPay, item.consumable.defId, []);
         if (!res.success) {
           audio.nope();
           notify(res.message ?? (lang === 'tr' ? 'Şimdi kullanılamaz' : 'Cannot use right now'));
@@ -1447,7 +1567,6 @@ export default function App() {
         }
         const nextState: RunState = {
           ...res.nextState,
-          money: res.nextState.money - item.cost,
           shopItems: res.nextState.shopItems.map((s) => (s.uid === item.uid ? { ...s, sold: true } : s)),
         };
         setRun(nextState);
@@ -1670,6 +1789,7 @@ export default function App() {
     if (!j.debuffed && j.defId === 'luchador' && run.blindIndex === 2) {
       nextBossDisabled = true;
       setCrimsonDisabledUid(null);
+      remaining = remaining.map((jk) => ({ ...jk, faceDown: false }));
       notify('Boss Blind Disabled!');
     } else if (uid === crimsonDisabledUid) {
       setCrimsonDisabledUid(null);
@@ -1683,7 +1803,13 @@ export default function App() {
     if ((!j.debuffed && j.defId === 'luchador') || (run.blindIndex === 2 && run.bossBlindId === 'verdant_leaf')) {
       const hasPareidolia = remaining.some((jk) => !jk.debuffed && jk.defId === 'pareidolia');
       const tempState = { ...run, jokers: remaining, bossDisabledThisRound: nextBossDisabled, bossBlindId: nextBossId };
-      nextHand = nextHand.map((c) => applyBossDebuffsToCard(c, tempState, hasPareidolia));
+      nextHand = nextHand.map((c) =>
+        applyBossDebuffsToCard(
+          !j.debuffed && j.defId === 'luchador' ? { ...c, faceDown: false } : c,
+          tempState,
+          hasPareidolia
+        )
+      );
       if (run.blindIndex === 2) {
         nextTargetScore = getBlindTargetScore(tempState, 2);
       }
@@ -1986,8 +2112,9 @@ export default function App() {
 
   // ---------------- ACTIVE GAME VIEW ----------------
   const maxJokers = getEffectiveMaxJokers(run);
-  const displayChips = isScoring && animChips !== null ? animChips : handPreview?.chips ?? 0;
-  const displayMult = isScoring && animMult !== null ? animMult : handPreview?.mult ?? 0;
+  const disallowedPreviewReason = run.screen === 'PLAYING' ? getDisallowedHandReason() : null;
+  const displayChips = isScoring && animChips !== null ? animChips : disallowedPreviewReason ? 0 : handPreview?.chips ?? 0;
+  const displayMult = isScoring && animMult !== null ? animMult : disallowedPreviewReason ? 0 : handPreview?.mult ?? 0;
   const minMoney = getMinMoney(run);
   const maxConsumables = getEffectiveMaxConsumables(run);
 
@@ -2001,6 +2128,7 @@ export default function App() {
         previewHand={handPreview?.handType ?? null}
         previewLevel={handPreview?.level ?? 1}
         previewHidden={!isScoring && Boolean(handPreview?.faceDown)}
+        disallowedReason={disallowedPreviewReason}
         displayChips={displayChips}
         displayMult={displayMult}
         isScoring={isScoring}

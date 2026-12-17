@@ -2038,66 +2038,68 @@ export default function App() {
   // ---------------- TITLE SCREEN ----------------
   if (!run) {
     return (
-      <div className="relative w-screen h-screen flex flex-col items-center justify-center p-6 overflow-hidden">
+      <div className="relative w-full min-h-[100dvh] h-[100dvh] flex flex-col justify-between p-3 sm:p-6 overflow-y-auto overflow-x-hidden">
         <SwirlBackground mode="title" crtEnabled={settings.crtEnabled} />
 
-        <div className="absolute top-4 left-4 z-20 flex items-center gap-2 flex-wrap">
-          {cloudUser ? (
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#1a222b]/90 border-2 border-[#22c55e]/60 balatro-shadow">
-              <span className="w-2 h-2 rounded-full bg-[#22c55e]" />
-              <span className="text-xs font-display font-bold text-slate-100 max-w-[160px] truncate">
-                {cloudUser.displayName || cloudUser.email || t.cloudSynced}
-              </span>
+        <div className="relative z-20 w-full flex items-center justify-between gap-2 flex-wrap shrink-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            {cloudUser ? (
+              <div className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#1a222b]/90 border-2 border-[#22c55e]/60 balatro-shadow">
+                <span className="w-2 h-2 rounded-full bg-[#22c55e] shrink-0" />
+                <span className="text-xs font-display font-bold text-slate-100 max-w-[120px] sm:max-w-[160px] truncate">
+                  {cloudUser.displayName || cloudUser.email || t.cloudSynced}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  disabled={cloudBusy}
+                  className="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-display font-bold text-slate-200 cursor-pointer"
+                >
+                  {t.signOut}
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
-                onClick={handleSignOut}
+                onClick={handleSignInGoogle}
                 disabled={cloudBusy}
-                className="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-display font-bold text-slate-200 cursor-pointer"
+                className="px-3 sm:px-3.5 py-2 rounded-xl bg-[#1a222b]/95 border-2 border-[#009dff]/70 text-white font-display font-bold text-xs uppercase tracking-wide balatro-btn balatro-shadow cursor-pointer"
               >
-                {t.signOut}
+                {t.signInGoogle}
               </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={handleSignInGoogle}
-              disabled={cloudBusy}
-              className="px-3.5 py-2 rounded-xl bg-[#1a222b]/95 border-2 border-[#009dff]/70 text-white font-display font-bold text-xs uppercase tracking-wide balatro-btn balatro-shadow cursor-pointer"
-            >
-              {t.signInGoogle}
-            </button>
-          )}
-          <PWAInstallButton lang={lang} />
+            )}
+            <PWAInstallButton lang={lang} />
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+            {(['en', 'tr'] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                onClick={() => setSettings({ ...settings, language: l })}
+                className={`px-3 py-1.5 rounded-lg font-display font-bold text-xs uppercase balatro-btn cursor-pointer ${
+                  settings.language === l ? 'bg-[#009dff] text-white' : 'bg-[#1a222b] text-slate-300'
+                }`}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
         </div>
         <OfflineIndicator lang={lang} />
 
-        <div className="absolute top-4 right-4 flex items-center gap-1.5 z-20">
-          {(['en', 'tr'] as const).map((l) => (
-            <button
-              key={l}
-              type="button"
-              onClick={() => setSettings({ ...settings, language: l })}
-              className={`px-3 py-1.5 rounded-lg font-display font-bold text-xs uppercase balatro-btn cursor-pointer ${
-                settings.language === l ? 'bg-[#009dff] text-white' : 'bg-[#1a222b] text-slate-300'
-              }`}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-col items-center gap-8 z-10">
-          <div className="relative flex items-center justify-center">
+        <div className="flex-1 flex flex-col items-center justify-center gap-5 sm:gap-8 z-10 my-3">
+          <div className="relative flex items-center justify-center max-w-full">
             <img
               src="/atlas/balatro.png"
               alt="Balatro"
-              className="relative z-10 w-[400px] sm:w-[600px] xl:w-[680px] h-auto pixelated drop-shadow-[0_12px_0_rgba(0,0,0,0.72)] pointer-events-none"
+              className="relative z-10 w-[min(86vw,380px)] sm:w-[600px] xl:w-[680px] h-auto pixelated drop-shadow-[0_12px_0_rgba(0,0,0,0.72)] pointer-events-none"
               draggable={false}
             />
 
             {/* Clickable Ace of Spades centered over the Jester pole just like Balatro's Title Screen */}
             <div
-              className={`absolute left-1/2 top-[51%] -translate-x-1/2 -translate-y-1/2 z-20 scale-[0.82] sm:scale-[1.05] transition-transform duration-300 ${
+              className={`absolute left-1/2 top-[51%] -translate-x-1/2 -translate-y-1/2 z-20 scale-[0.72] sm:scale-[1.05] transition-transform duration-300 ${
                 titleAceFlipped ? 'rotate-6' : 'animate-card-idle'
               }`}
             >
@@ -2124,14 +2126,14 @@ export default function App() {
             </div>
           </div>
 
-          <div className="balatro-panel rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-center gap-3.5">
+          <div className="w-full max-w-[360px] sm:max-w-none sm:w-auto balatro-panel rounded-2xl p-3 sm:p-5 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center gap-2.5 sm:gap-3.5">
             <button
               type="button"
               onClick={() => {
                 audio.buttonClick();
                 setShowNewRun(true);
               }}
-              className="px-12 py-3.5 rounded-xl bg-[#009dff] text-white font-display font-bold text-2xl uppercase tracking-wider balatro-btn shadow-[0_6px_0_#005b99] cursor-pointer"
+              className="col-span-2 sm:col-auto px-6 sm:px-12 py-3 sm:py-3.5 rounded-xl bg-[#009dff] text-white font-display font-bold text-xl sm:text-2xl uppercase tracking-wider balatro-btn shadow-[0_6px_0_#005b99] cursor-pointer min-h-[46px]"
             >
               {t.play}
             </button>
@@ -2140,7 +2142,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleContinueSaved}
-                className="px-8 py-3.5 rounded-xl bg-[#22c55e] text-[#052e16] font-display font-bold text-2xl uppercase tracking-wider balatro-btn shadow-[0_6px_0_#15803d] cursor-pointer"
+                className="col-span-2 sm:col-auto px-6 sm:px-8 py-3 sm:py-3.5 rounded-xl bg-[#22c55e] text-[#052e16] font-display font-bold text-xl sm:text-2xl uppercase tracking-wider balatro-btn shadow-[0_6px_0_#15803d] cursor-pointer min-h-[46px]"
               >
                 {t.continueRun}
               </button>
@@ -2152,7 +2154,7 @@ export default function App() {
                 audio.buttonClick();
                 setShowOptions(true);
               }}
-              className="px-7 py-3.5 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-xl uppercase tracking-wide balatro-btn shadow-[0_6px_0_#995c00] cursor-pointer"
+              className="px-4 sm:px-7 py-3 sm:py-3.5 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-lg sm:text-xl uppercase tracking-wide balatro-btn shadow-[0_6px_0_#995c00] cursor-pointer min-h-[46px]"
             >
               {t.options}
             </button>
@@ -2163,12 +2165,14 @@ export default function App() {
                 audio.buttonClick();
                 setShowCollection(true);
               }}
-              className="px-7 py-3.5 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-xl uppercase tracking-wide balatro-btn shadow-[0_6px_0_#a32821] cursor-pointer"
+              className="px-4 sm:px-7 py-3 sm:py-3.5 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-lg sm:text-xl uppercase tracking-wide balatro-btn shadow-[0_6px_0_#a32821] cursor-pointer min-h-[46px]"
             >
               {t.collection}
             </button>
           </div>
         </div>
+
+        <div className="h-1 shrink-0" />
 
         {showNewRun && (
           <NewRunModal
@@ -2210,7 +2214,7 @@ export default function App() {
   const maxConsumables = getEffectiveMaxConsumables(run);
 
   return (
-    <div className="relative w-screen h-screen flex overflow-hidden">
+    <div className="relative w-full h-[100dvh] flex flex-col lg:flex-row overflow-hidden">
       <SwirlBackground mode={bgMode} crtEnabled={settings.crtEnabled} />
 
       <LeftSidebar
@@ -2250,27 +2254,29 @@ export default function App() {
             deselectHandCards();
           }
         }}
-        className={`flex-1 h-full flex flex-col justify-between p-3 xl:p-4 min-w-0 relative ${screenShake ? 'animate-screen-shake' : ''}`}
+        className={`flex-1 min-h-0 flex flex-col justify-between p-2 sm:p-3 xl:p-4 min-w-0 relative overflow-hidden ${screenShake ? 'animate-screen-shake' : ''}`}
       >
         {toast && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[90] px-5 py-2.5 rounded-xl bg-[#11161c] border-2 border-[#f5c542] text-white font-display font-bold text-base balatro-shadow">
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[90] max-w-[calc(100vw-24px)] px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl bg-[#11161c] border-2 border-[#f5c542] text-white font-display font-bold text-sm sm:text-base text-center balatro-shadow">
             {toast}
           </div>
         )}
 
         {/* TOP BAR: Authentic Balatro Translucent Joker & Consumable Trays */}
-        <div className="flex items-start justify-between gap-4 relative z-40 shrink-0">
+        <div className="flex items-start justify-between gap-2 sm:gap-4 relative z-40 shrink-0">
           <div className="flex-1 flex flex-col items-stretch min-w-0">
-            <div className="bg-black/28 rounded-2xl px-3.5 py-2 min-h-[128px] xl:min-h-[158px] flex items-center">
+            <div className="bg-black/28 rounded-xl sm:rounded-2xl px-2 sm:px-3.5 py-1.5 sm:py-2 min-h-[82px] sm:min-h-[112px] lg:min-h-[128px] xl:min-h-[158px] flex items-center">
               <div
                 className={`flex items-center w-full ${
                   run.jokers.length > 8
-                    ? '-space-x-12'
+                    ? '-space-x-9 sm:-space-x-12'
                     : run.jokers.length > 6
-                      ? '-space-x-8'
-                      : run.jokers.length > 5
-                        ? '-space-x-4'
-                        : 'gap-3'
+                      ? '-space-x-7 sm:-space-x-8'
+                      : run.jokers.length > 4
+                        ? '-space-x-4 sm:-space-x-2 lg:-space-x-4'
+                        : run.jokers.length > 3
+                          ? '-space-x-2 sm:gap-3'
+                          : 'gap-1.5 sm:gap-3'
                 }`}
               >
                 {run.jokers.map((j, jIdx) => (
@@ -2321,16 +2327,24 @@ export default function App() {
                 ))}
               </div>
             </div>
-            <div className="flex items-center justify-start px-2 mt-1">
-              <span className="text-sm font-mono-num font-bold text-white/85 balatro-text-shadow">
+            <div className="flex items-center justify-start px-2 mt-0.5 sm:mt-1">
+              <span className="text-xs sm:text-sm font-mono-num font-bold text-white/85 balatro-text-shadow">
                 {run.jokers.length}/{maxJokers}
               </span>
             </div>
           </div>
 
           <div className="flex flex-col items-end shrink-0">
-            <div className="bg-black/28 rounded-2xl px-3.5 py-2 min-h-[128px] xl:min-h-[158px] min-w-[206px] xl:min-w-[240px] flex items-center justify-center">
-              <div className={`flex items-center ${run.consumables.length > 3 ? '-space-x-6' : 'gap-2.5'}`}>
+            <div className="bg-black/28 rounded-xl sm:rounded-2xl px-2 sm:px-3.5 py-1.5 sm:py-2 min-h-[82px] sm:min-h-[112px] lg:min-h-[128px] xl:min-h-[158px] min-w-[74px] sm:min-w-[160px] lg:min-w-[206px] xl:min-w-[240px] flex items-center justify-center">
+              <div
+                className={`flex items-center ${
+                  run.consumables.length > 2
+                    ? '-space-x-5 sm:-space-x-6'
+                    : run.consumables.length === 2
+                      ? '-space-x-3 sm:gap-2.5'
+                      : 'gap-1.5 sm:gap-2.5'
+                }`}
+              >
                 {run.consumables.map((c) => (
                   <ConsumableCardView
                     key={c.uid}
@@ -2358,8 +2372,8 @@ export default function App() {
                 ))}
               </div>
             </div>
-            <div className="w-full flex items-center justify-end px-2 mt-1">
-              <span className="text-sm font-mono-num font-bold text-white/85 balatro-text-shadow">
+            <div className="w-full flex items-center justify-end px-2 mt-0.5 sm:mt-1">
+              <span className="text-xs sm:text-sm font-mono-num font-bold text-white/85 balatro-text-shadow">
                 {run.consumables.length}/{maxConsumables}
               </span>
             </div>
@@ -2369,8 +2383,8 @@ export default function App() {
         {/* CENTER WORKSPACE */}
         <div className="flex-1 flex flex-col justify-between min-h-0 relative">
           {!run.openPack && run.screen === 'BLIND_SELECT' && (
-          <div className="flex-1 flex items-center justify-center py-2">
-            <div className="w-full max-w-5xl bg-[#222a33]/85 border-4 border-[#3a4754] rounded-2xl p-4 balatro-shadow grid grid-cols-3 gap-4 items-stretch">
+          <div className="flex-1 min-h-0 overflow-y-auto flex items-start md:items-center justify-center py-1 sm:py-2 px-0.5">
+            <div className="w-full max-w-5xl bg-[#222a33]/85 border-[3px] sm:border-4 border-[#3a4754] rounded-2xl p-2.5 sm:p-4 balatro-shadow grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 items-stretch">
               {([0, 1, 2] as const).map((idx) => {
                 const isCurrent = run.blindIndex === idx;
                 const isSkipped = (run.skippedBlindsThisAnte ?? []).includes(idx);
@@ -2523,15 +2537,15 @@ export default function App() {
 
         {!run.openPack && (run.screen === 'PLAYING' || run.screen === 'GAME_OVER') && (
           <>
-            <div className="flex-1 flex items-center justify-center relative">
+            <div className="flex-1 min-h-0 flex items-center justify-center relative">
               {scoreSlam !== null && (
-                <div className="absolute z-40 pointer-events-none font-display font-extrabold text-4xl sm:text-5xl text-[#f5c542] drop-shadow-[0_6px_0_rgba(0,0,0,0.75)] animate-score-slam">
+                <div className="absolute z-40 pointer-events-none font-display font-extrabold text-3xl sm:text-5xl text-[#f5c542] drop-shadow-[0_6px_0_rgba(0,0,0,0.75)] animate-score-slam">
                   +{formatBalatroNumber(scoreSlam)}
                 </div>
               )}
 
               {scoringPlayedCards.length > 0 ? (
-                <div className="flex items-center justify-center gap-3 py-4">
+                <div className="flex items-center justify-center gap-1.5 sm:gap-3 py-2 sm:py-4 flex-wrap">
                   {scoringPlayedCards.map((c) => (
                     <PlayingCardView
                       key={c.id}
@@ -2552,25 +2566,25 @@ export default function App() {
                 </div>
               ) : (
                 isBossEffectActive(run) && run.bossBlindId === 'verdant_leaf' && (
-                  <div className="px-3.5 py-1.5 rounded-xl bg-[#14532d]/90 border-2 border-[#4ade80] text-xs font-display font-bold text-[#bbf7d0] balatro-shadow pointer-events-none">
+                  <div className="px-3.5 py-1.5 rounded-xl bg-[#14532d]/90 border-2 border-[#4ade80] text-xs font-display font-bold text-[#bbf7d0] balatro-shadow pointer-events-none text-center">
                     {t.verdantHint}
                   </div>
                 )
               )}
 
-              {/* Active queued Skip Tags cleanly aligned on right edge above Deck */}
+              {/* Active queued Skip Tags cleanly aligned on right edge */}
               {run.activeTags.length > 0 && (
-                <div className="absolute right-1 bottom-2 flex flex-col items-end gap-1.5 pointer-events-none z-20">
+                <div className="absolute right-0.5 sm:right-1 top-1 sm:top-auto sm:bottom-2 flex flex-col items-end gap-1 pointer-events-none z-20">
                   {run.activeTags.map((id, tidx) => {
                     const tagDef = SKIP_TAG_MAP[id];
                     if (!tagDef) return null;
                     return (
                       <div
                         key={`${id}_${tidx}`}
-                        className="flex items-center gap-1.5 bg-[#1b2229]/90 border border-[#3f4d5b] rounded-lg px-2.5 py-1 balatro-shadow"
+                        className="flex items-center gap-1 sm:gap-1.5 bg-[#1b2229]/90 border border-[#3f4d5b] rounded-lg px-2 py-0.5 sm:px-2.5 sm:py-1 balatro-shadow"
                       >
-                        <SkipTagSprite tagId={id} className="w-5 h-5 object-contain" />
-                        <span className="font-display font-bold text-xs xl:text-sm text-amber-200">
+                        <SkipTagSprite tagId={id} className="w-4 h-4 sm:w-5 sm:h-5 object-contain" />
+                        <span className="font-display font-bold text-[11px] sm:text-xs xl:text-sm text-amber-200">
                           {lang === 'tr' ? tagDef.nameTr : tagDef.name}
                         </span>
                       </div>
@@ -2580,8 +2594,8 @@ export default function App() {
               )}
             </div>
 
-            <div className="flex items-end justify-between gap-4">
-              <div className="flex-1 flex flex-col items-center gap-2.5">
+            <div className="flex flex-col md:flex-row items-center md:items-end justify-between gap-2 md:gap-4 shrink-0">
+              <div className="w-full md:flex-1 flex flex-col items-center gap-1.5 sm:gap-2.5 min-w-0">
                 {(() => {
                   const visibleHand = isScoring
                     ? run.hand.filter((c) => !playedIdSet.has(c.id))
@@ -2590,18 +2604,20 @@ export default function App() {
                   const mid = (n - 1) / 2;
                   const spacingClass =
                     n >= 15
-                      ? '-space-x-12'
+                      ? '-space-x-10 sm:-space-x-12'
                       : n >= 12
-                        ? '-space-x-9'
+                        ? '-space-x-8 sm:-space-x-9'
                         : n >= 9
-                          ? '-space-x-5'
+                          ? '-space-x-6 sm:-space-x-5'
                           : n >= 7
-                            ? '-space-x-1.5'
-                            : 'gap-2';
+                            ? '-space-x-4 sm:-space-x-1.5'
+                            : n >= 5
+                              ? '-space-x-1.5 sm:gap-2'
+                              : 'gap-1.5 sm:gap-2';
                   const handLocked = isScoring || isLossSettling || run.screen !== 'PLAYING';
                   return (
                     <>
-                      <div className={`flex items-center justify-center ${spacingClass} px-2 pt-4 pb-1 min-h-[146px] xl:min-h-[172px]`}>
+                      <div className={`flex items-center justify-center ${spacingClass} px-1 sm:px-2 pt-3 sm:pt-4 pb-1 min-h-[104px] sm:min-h-[136px] lg:min-h-[146px] xl:min-h-[172px] w-full`}>
                         {visibleHand.map((card, i) => {
                           const norm = i - mid;
                           const fanAngle = n > 1 ? Number((norm * Math.min(2.0, 10 / n)).toFixed(2)) : 0;
@@ -2647,33 +2663,33 @@ export default function App() {
                           );
                         })}
                       </div>
-                      <div className="text-sm font-mono-num font-bold text-white/85 balatro-text-shadow -mt-1">
+                      <div className="text-xs sm:text-sm font-mono-num font-bold text-white/85 balatro-text-shadow -mt-1">
                         {run.hand.length}/{getEffectiveHandSize(run)}
                       </div>
                     </>
                   );
                 })()}
 
-                <div className="flex items-center justify-center gap-3.5 flex-wrap">
+                <div className="w-full flex items-center justify-center gap-1.5 sm:gap-3.5 flex-wrap">
                   <button
                     type="button"
                     onClick={handlePlayHand}
                     disabled={isScoring || isLossSettling || run.screen !== 'PLAYING' || selectedHandCards.length === 0 || run.handsLeft <= 0}
-                    className="min-w-[144px] xl:min-w-[174px] px-7 py-3.5 xl:py-4 rounded-xl bg-[#009dff] disabled:bg-[#333f4b] disabled:text-slate-400 text-white font-display font-bold text-lg xl:text-xl uppercase tracking-wide balatro-btn shadow-[0_5px_0_#005b99] cursor-pointer"
+                    className="min-w-[96px] sm:min-w-[144px] xl:min-w-[174px] px-3.5 sm:px-7 py-2.5 sm:py-3.5 xl:py-4 rounded-xl bg-[#009dff] disabled:bg-[#333f4b] disabled:text-slate-400 text-white font-display font-bold text-sm sm:text-lg xl:text-xl uppercase tracking-wide balatro-btn shadow-[0_5px_0_#005b99] cursor-pointer min-h-[44px]"
                   >
                     {t.playHand}
                   </button>
 
-                  <div className="balatro-panel rounded-xl px-2.5 py-1.5 flex flex-col items-center gap-1">
-                    <span className="text-xs xl:text-sm font-display font-bold text-slate-200 leading-none">
+                  <div className="balatro-panel rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 flex flex-col items-center gap-0.5 sm:gap-1">
+                    <span className="text-[10px] sm:text-xs xl:text-sm font-display font-bold text-slate-200 leading-none">
                       {t.sortHand}
                     </span>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1 sm:gap-1.5">
                       <button
                         type="button"
                         onClick={() => handleSort('rank')}
                         disabled={isScoring || isLossSettling || run.screen !== 'PLAYING'}
-                        className={`px-3.5 py-1.5 rounded-lg font-display font-bold text-sm cursor-pointer disabled:opacity-50 ${
+                        className={`px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-lg font-display font-bold text-xs sm:text-sm cursor-pointer disabled:opacity-50 ${
                           run.sortMode === 'rank' ? 'bg-[#f59e0b] text-white balatro-text-shadow' : 'bg-[#1b2229] text-slate-300'
                         }`}
                       >
@@ -2683,7 +2699,7 @@ export default function App() {
                         type="button"
                         onClick={() => handleSort('suit')}
                         disabled={isScoring || isLossSettling || run.screen !== 'PLAYING'}
-                        className={`px-3.5 py-1.5 rounded-lg font-display font-bold text-sm cursor-pointer disabled:opacity-50 ${
+                        className={`px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-lg font-display font-bold text-xs sm:text-sm cursor-pointer disabled:opacity-50 ${
                           run.sortMode === 'suit' ? 'bg-[#f59e0b] text-white balatro-text-shadow' : 'bg-[#1b2229] text-slate-300'
                         }`}
                       >
@@ -2697,7 +2713,7 @@ export default function App() {
                       type="button"
                       onClick={deselectHandCards}
                       disabled={isScoring || isLossSettling || run.screen !== 'PLAYING'}
-                      className="px-4 py-3 xl:py-3.5 rounded-xl bg-[#34404d] hover:bg-[#435262] disabled:opacity-50 text-slate-100 font-display font-bold text-sm uppercase balatro-btn cursor-pointer"
+                      className="px-3 sm:px-4 py-2.5 sm:py-3 xl:py-3.5 rounded-xl bg-[#34404d] hover:bg-[#435262] disabled:opacity-50 text-slate-100 font-display font-bold text-xs sm:text-sm uppercase balatro-btn cursor-pointer min-h-[44px]"
                     >
                       {t.deselect}
                     </button>
@@ -2707,15 +2723,33 @@ export default function App() {
                     type="button"
                     onClick={handleDiscard}
                     disabled={isScoring || isLossSettling || run.screen !== 'PLAYING' || selectedHandCards.length === 0 || run.discardsLeft <= 0}
-                    className="min-w-[144px] xl:min-w-[174px] px-7 py-3.5 xl:py-4 rounded-xl bg-[#fe5f55] disabled:bg-[#333f4b] disabled:text-slate-400 text-white font-display font-bold text-lg xl:text-xl uppercase tracking-wide balatro-btn shadow-[0_5px_0_#a32821] cursor-pointer"
+                    className="min-w-[96px] sm:min-w-[144px] xl:min-w-[174px] px-3.5 sm:px-7 py-2.5 sm:py-3.5 xl:py-4 rounded-xl bg-[#fe5f55] disabled:bg-[#333f4b] disabled:text-slate-400 text-white font-display font-bold text-sm sm:text-lg xl:text-xl uppercase tracking-wide balatro-btn shadow-[0_5px_0_#a32821] cursor-pointer min-h-[44px]"
                   >
                     {t.discard}
+                  </button>
+
+                  {/* Mobile Deck Inspector Button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      audio.buttonClick();
+                      setShowDeckModal(true);
+                    }}
+                    className="md:hidden px-2.5 py-2 rounded-xl bg-[#222a32] border-2 border-[#4e5e6e] text-white font-mono-num font-bold text-xs balatro-btn cursor-pointer min-h-[44px] flex items-center gap-1.5"
+                    title={t.deckPreview}
+                  >
+                    <div className="w-4 h-5 rounded-sm overflow-hidden shrink-0">
+                      <DeckSprite deckId={run.deckId} className="w-full h-full object-contain pixelated" />
+                    </div>
+                    <span>
+                      {run.drawPile.length}/{run.fullDeck.length}
+                    </span>
                   </button>
                 </div>
               </div>
 
-              {/* 3D Layered Deck Pile with Card Counter Below */}
-              <div className="flex flex-col items-center gap-1.5 shrink-0">
+              {/* 3D Layered Deck Pile with Card Counter Below (Tablet/Desktop) */}
+              <div className="hidden md:flex flex-col items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -2753,15 +2787,15 @@ export default function App() {
             return `$${amt}`;
           };
           return (
-            <div className="flex-1 flex items-end justify-center gap-4 pt-2 pb-1">
-              <div className="flex-1 flex items-center justify-center self-center">
-                <div className="w-full max-w-[540px] bg-[#222a32] border-2 border-[#4e5e6e] rounded-2xl px-6 py-5 shadow-[0_8px_0_rgba(0,0,0,0.5)] flex flex-col gap-3 animate-panel-slide-up">
+            <div className="flex-1 min-h-0 overflow-y-auto flex flex-col sm:flex-row items-center sm:items-end justify-start sm:justify-center gap-3 sm:gap-4 pt-1 sm:pt-2 pb-2">
+              <div className="w-full sm:flex-1 flex items-center justify-center sm:self-center">
+                <div className="w-full max-w-[540px] bg-[#222a32] border-2 border-[#4e5e6e] rounded-2xl px-3.5 py-3.5 sm:px-6 sm:py-5 shadow-[0_8px_0_rgba(0,0,0,0.5)] flex flex-col gap-2.5 sm:gap-3 animate-panel-slide-up">
                   <div className="flex justify-center">
                     <button
                       type="button"
                       onClick={handleCashOut}
                       disabled={run.screen === 'VICTORY'}
-                      className="w-[82%] py-3.5 rounded-xl bg-[#f59e0b] disabled:opacity-60 text-white balatro-text-shadow font-display font-bold text-2xl xl:text-[32px] tracking-wide balatro-btn shadow-[0_6px_0_#995c00] cursor-pointer leading-none"
+                      className="w-full sm:w-[82%] py-3 sm:py-3.5 rounded-xl bg-[#f59e0b] disabled:opacity-60 text-white balatro-text-shadow font-display font-bold text-xl sm:text-2xl xl:text-[32px] tracking-wide balatro-btn shadow-[0_6px_0_#995c00] cursor-pointer leading-none"
                     >
                       {t.cashOut}: {run.cashOut.total < 0 ? `-$${Math.abs(run.cashOut.total)}` : `$${run.cashOut.total}`}
                     </button>
@@ -2899,8 +2933,24 @@ export default function App() {
               </div>
 
               {/* Bottom-right Deck Pile + Active Skip Tags */}
-              <div className="hidden sm:flex items-end gap-2 shrink-0">
-                <div className="flex flex-col items-center gap-1.5 shrink-0">
+              <div className="flex items-center sm:items-end gap-2.5 shrink-0 pb-1 sm:pb-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.buttonClick();
+                    setShowDeckModal(true);
+                  }}
+                  className="sm:hidden px-3 py-2 rounded-xl bg-[#222a32] border-2 border-[#4e5e6e] text-white font-mono-num font-bold text-xs balatro-btn cursor-pointer flex items-center gap-1.5"
+                  title={t.deckPreview}
+                >
+                  <div className="w-4 h-5 rounded-sm overflow-hidden shrink-0">
+                    <DeckSprite deckId={run.deckId} className="w-full h-full object-contain pixelated" />
+                  </div>
+                  <span>
+                    {run.drawPile.length}/{run.fullDeck.length}
+                  </span>
+                </button>
+                <div className="hidden sm:flex flex-col items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => {
@@ -2921,7 +2971,7 @@ export default function App() {
                   </span>
                 </div>
                 {run.activeTags.length > 0 && (
-                  <div className="flex flex-col gap-1.5 pb-6">
+                  <div className="flex sm:flex-col gap-1.5 sm:pb-6">
                     {run.activeTags.slice(-4).map((id, tidx) => (
                       <div
                         key={`${id}_${tidx}`}
@@ -2939,14 +2989,14 @@ export default function App() {
         })()}
 
         {!run.openPack && run.screen === 'SHOP' && (
-          <div className="flex-1 min-h-0 flex items-center justify-center py-1">
-            <div className="w-full max-w-5xl balatro-panel !border-[#fe5f55]/80 rounded-2xl p-3 xl:p-4 flex flex-col gap-2.5 xl:gap-3.5">
-              <div className="flex flex-col md:flex-row items-stretch gap-3 xl:gap-4">
-                <div className="w-full md:w-44 xl:w-52 flex flex-col gap-2.5 justify-center">
+          <div className="flex-1 min-h-0 overflow-y-auto flex items-start md:items-center justify-center py-1">
+            <div className="w-full max-w-5xl balatro-panel !border-[#fe5f55]/80 rounded-2xl p-2.5 sm:p-3 xl:p-4 flex flex-col gap-2.5 xl:gap-3.5">
+              <div className="flex flex-col md:flex-row items-stretch gap-2.5 sm:gap-3 xl:gap-4">
+                <div className="w-full md:w-44 xl:w-52 grid grid-cols-2 md:flex md:flex-col gap-2 md:gap-2.5 justify-center">
                   <button
                     type="button"
                     onClick={handleNextRoundFromShop}
-                    className="py-4 xl:py-5 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-xl xl:text-2xl uppercase tracking-wide balatro-btn shadow-[0_6px_0_#a32821] cursor-pointer leading-tight"
+                    className="py-2.5 md:py-4 xl:py-5 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-base sm:text-lg md:text-xl xl:text-2xl uppercase tracking-wide balatro-btn shadow-[0_5px_0_#a32821] cursor-pointer leading-tight min-h-[44px]"
                   >
                     {t.nextRound}
                   </button>
@@ -2954,17 +3004,17 @@ export default function App() {
                     type="button"
                     onClick={handleRerollShop}
                     disabled={run.freeRerollsLeft === 0 && run.money - run.rerollCost < minMoney}
-                    className="py-3 xl:py-3.5 rounded-xl bg-[#22c55e] disabled:bg-[#333f4b] disabled:text-slate-400 text-[#052e16] font-display font-bold text-lg xl:text-xl uppercase balatro-btn shadow-[0_5px_0_#15803d] cursor-pointer"
+                    className="py-2.5 md:py-3 xl:py-3.5 rounded-xl bg-[#22c55e] disabled:bg-[#333f4b] disabled:text-slate-400 text-[#052e16] font-display font-bold text-base sm:text-lg xl:text-xl uppercase balatro-btn shadow-[0_5px_0_#15803d] cursor-pointer min-h-[44px]"
                   >
                     {t.reroll}{' '}
                     {run.freeRerollsLeft > 0 ? t.free : `$${run.rerollCost}`}
                   </button>
                 </div>
 
-                <div className="flex-1 balatro-well rounded-2xl p-2.5 xl:p-3.5 flex items-center justify-around gap-3 flex-wrap min-h-[172px] xl:min-h-[208px]">
+                <div className="flex-1 balatro-well rounded-2xl p-2 sm:p-2.5 xl:p-3.5 flex items-center justify-around gap-2 sm:gap-3 flex-wrap min-h-[134px] sm:min-h-[172px] xl:min-h-[208px]">
                   {run.shopItems.map((item) => {
                     if (item.sold) {
-                      return <div key={item.uid} className="balatro-card-md opacity-0" />;
+                      return <div key={item.uid} className="hidden sm:block balatro-card-md opacity-0" />;
                     }
                     const canAfford = run.money - item.cost >= minMoney;
                     return (
@@ -3034,8 +3084,8 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 xl:gap-4">
-                <div className="balatro-well rounded-2xl p-2.5 xl:p-3.5 flex items-center justify-center gap-4 min-h-[158px] xl:min-h-[190px] relative">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 xl:gap-4">
+                <div className="balatro-well rounded-2xl p-2 sm:p-2.5 xl:p-3.5 flex items-center justify-center gap-3 sm:gap-4 min-h-[126px] sm:min-h-[158px] xl:min-h-[190px] relative">
                   <div className="hidden sm:flex items-center justify-center px-2 py-5 rounded-xl bg-[#222b35] border border-amber-400/35 text-xs xl:text-sm font-display font-bold uppercase tracking-widest text-amber-300 [writing-mode:vertical-rl] rotate-180 select-none">
                     {t.vouchers}
                   </div>
@@ -3071,7 +3121,7 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="balatro-well rounded-2xl p-2.5 xl:p-3.5 flex items-center justify-center gap-5 xl:gap-7 min-h-[158px] xl:min-h-[190px]">
+                <div className="balatro-well rounded-2xl p-2 sm:p-2.5 xl:p-3.5 flex items-center justify-center gap-4 sm:gap-5 xl:gap-7 min-h-[126px] sm:min-h-[158px] xl:min-h-[190px]">
                   {run.shopPacks.map((pack) => (
                     <BoosterPackView
                       key={pack.uid}
@@ -3093,18 +3143,18 @@ export default function App() {
         )}
 
         {run.openPack && (
-          <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center px-4 py-2 gap-3.5 xl:gap-5 relative z-20">
+          <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-start sm:justify-center px-2 sm:px-4 py-2 gap-2.5 sm:gap-3.5 xl:gap-5 relative z-20">
             <div className="text-center">
-              <h2 className="font-display font-bold text-3xl xl:text-4xl text-white drop-shadow">
+              <h2 className="font-display font-bold text-2xl sm:text-3xl xl:text-4xl text-white drop-shadow">
                 {run.openPack.pack.size === 'Normal' ? '' : run.openPack.pack.size + ' '}
                 {run.openPack.pack.kind} Pack
               </h2>
-              <p className="text-sm xl:text-base text-amber-300 font-display font-bold mt-1">
+              <p className="text-xs sm:text-sm xl:text-base text-amber-300 font-display font-bold mt-0.5 sm:mt-1">
                 {t.chooseUpTo}: {run.openPack.picksRemaining}
               </p>
             </div>
 
-            <div className="bg-[#1a222b]/95 border-4 border-[#3a4654] rounded-2xl p-4 xl:p-6 flex items-center justify-center gap-4 xl:gap-6 flex-wrap balatro-shadow">
+            <div className="w-full max-w-4xl bg-[#1a222b]/95 border-[3px] sm:border-4 border-[#3a4654] rounded-2xl p-3 sm:p-4 xl:p-6 flex items-center justify-center gap-3 sm:gap-4 xl:gap-6 flex-wrap balatro-shadow">
               {run.openPack.options.map((opt, optIdx) => {
                 if (opt.taken) {
                   return (
@@ -3118,7 +3168,7 @@ export default function App() {
                   <div
                     key={opt.uid}
                     style={{ animationDelay: `${optIdx * 85}ms` }}
-                    className="flex flex-col items-center gap-2.5 animate-pack-reveal"
+                    className="flex flex-col items-center gap-2 sm:gap-2.5 animate-pack-reveal"
                   >
                     {opt.type === 'joker' && opt.joker && (
                       <JokerCardView joker={opt.joker} lang={lang} runState={run} />
@@ -3137,7 +3187,7 @@ export default function App() {
                       type="button"
                       disabled={isPackClosing}
                       onClick={() => handlePickPackOption(opt.uid)}
-                      className="px-5 py-2 rounded-lg bg-[#009dff] disabled:bg-slate-600 text-white font-display font-bold text-xs xl:text-sm uppercase balatro-btn shadow-[0_4px_0_#005b99] cursor-pointer"
+                      className="px-4 sm:px-5 py-2 rounded-lg bg-[#009dff] disabled:bg-slate-600 text-white font-display font-bold text-xs xl:text-sm uppercase balatro-btn shadow-[0_4px_0_#005b99] cursor-pointer min-h-[38px]"
                     >
                       {opt.type === 'consumable' ? t.use : t.select}
                     </button>
@@ -3148,11 +3198,11 @@ export default function App() {
 
             {(run.openPack.pack.kind === 'Arcana' || run.openPack.pack.kind === 'Spectral') &&
               run.hand.length > 0 && (
-                <div className="flex flex-col items-center gap-2">
+                <div className="flex flex-col items-center gap-2 w-full">
                   <span className="text-xs font-display font-bold text-slate-300 uppercase">
                     {t.selectTargetCards}
                   </span>
-                  <div className="flex items-center justify-center -space-x-3 sm:-space-x-2 flex-wrap">
+                  <div className="flex items-center justify-center -space-x-4 sm:-space-x-2 flex-wrap gap-y-2 px-1">
                     {run.hand.map((c) => (
                       <PlayingCardView
                         key={c.id}
@@ -3172,7 +3222,7 @@ export default function App() {
               type="button"
               disabled={isPackClosing}
               onClick={handleSkipPack}
-              className="px-10 py-3 rounded-xl bg-[#fe5f55] disabled:bg-slate-600 text-white font-display font-bold text-lg xl:text-xl uppercase balatro-btn shadow-[0_5px_0_#a32821] cursor-pointer"
+              className="px-8 sm:px-10 py-2.5 sm:py-3 rounded-xl bg-[#fe5f55] disabled:bg-slate-600 text-white font-display font-bold text-base sm:text-lg xl:text-xl uppercase balatro-btn shadow-[0_5px_0_#a32821] cursor-pointer min-h-[44px]"
             >
               {t.skipPack}
             </button>

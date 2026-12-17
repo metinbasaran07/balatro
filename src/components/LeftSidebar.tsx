@@ -154,10 +154,191 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const roundScoreWords = t.roundScore.split(' ');
 
   return (
-    <aside
-      className="w-[292px] lg:w-[318px] xl:w-[338px] shrink-0 h-full bg-[#36414a] border-r-[3px] p-3 flex flex-col gap-2.5 z-20 shadow-[6px_0_18px_rgba(0,0,0,0.45)]"
-      style={{ borderRightColor: sidebarAccentBorder }}
-    >
+    <>
+      {/* COMPACT MOBILE HUD HEADER (< 1024px) */}
+      <header
+        className="lg:hidden w-full shrink-0 bg-[#36414a] border-b-[3px] px-2 sm:px-3 py-1.5 sm:py-2 flex flex-col gap-1.5 z-20 shadow-[0_4px_14px_rgba(0,0,0,0.45)]"
+        style={{ borderBottomColor: sidebarAccentBorder }}
+      >
+        {/* Row 1: Screen/Blind Target + Round Score + Run Info / Options */}
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
+          {state.screen === 'SHOP' ? (
+            <div className="px-2.5 py-1 rounded-lg bg-[#161c22] border-2 border-[#fe5f55]/85 font-display font-bold text-sm sm:text-base text-[#fe5f55] uppercase tracking-wide shrink-0 leading-tight">
+              {t.shop}
+            </div>
+          ) : state.screen === 'BLIND_SELECT' ? (
+            <div className="px-2.5 py-1 rounded-lg bg-[#1c242c] border-2 border-[#3f4d5b] font-display font-bold text-xs sm:text-sm text-[#f5c542] shrink-0 leading-tight">
+              {t.ante} {state.ante}/8
+            </div>
+          ) : (
+            <div
+              className="flex items-center gap-1.5 px-2 py-1 rounded-lg border-2 shrink-0 min-w-0"
+              style={{ backgroundColor: blindBodyBg, borderColor: blindColor }}
+            >
+              <BlindChipSprite
+                blindIndex={state.blindIndex}
+                bossBlindId={state.bossBlindId}
+                className="w-6 h-6 sm:w-7 sm:h-7 object-contain shrink-0"
+              />
+              <span className="hidden sm:inline font-display font-bold text-sm text-white truncate max-w-[110px] balatro-text-shadow">
+                {blindTitle}
+              </span>
+              <div className="flex items-center gap-1 bg-[#1e262c] rounded px-1.5 py-0.5">
+                <PokerChipGlyph className="w-4 h-4" variant="red" />
+                <span className="font-mono-num font-extrabold text-sm sm:text-base text-[#fe5f55] balatro-text-shadow leading-none">
+                  {formatBalatroNumber(state.targetScore)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Round Score */}
+          <div
+            className={`flex-1 min-w-0 bg-[#161c21] border-2 border-[#222a32] rounded-lg px-2 py-1 flex items-center justify-center gap-1.5 shadow-inner ${
+              isScoreCounting ? 'ring-2 ring-[#f5c542]/80' : ''
+            }`}
+          >
+            <PokerChipGlyph className="w-4 h-4 sm:w-5 sm:h-5" variant="white" />
+            <span
+              className={`font-mono-num font-extrabold text-base sm:text-lg balatro-text-shadow truncate leading-none ${
+                isScoreCounting
+                  ? 'text-[#fef08a]'
+                  : state.screen === 'PLAYING' && animatedRoundScore >= state.targetScore
+                    ? 'text-[#4ade80]'
+                    : 'text-white'
+              }`}
+            >
+              {formatBalatroNumber(animatedRoundScore)}
+            </span>
+          </div>
+
+          {/* Info & Options */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenRunInfo}
+              className="px-2.5 sm:px-3 py-1.5 min-h-[36px] rounded-lg bg-[#fe5f55] text-white font-display font-bold text-xs sm:text-sm balatro-btn shadow-[0_3px_0_#a32821] cursor-pointer leading-none balatro-text-shadow"
+            >
+              {lang === 'tr' ? 'Bilgi' : 'Info'}
+            </button>
+            <button
+              type="button"
+              onClick={onOpenOptions}
+              className="px-2.5 sm:px-3 py-1.5 min-h-[36px] rounded-lg bg-[#f59e0b] text-white font-display font-bold text-xs sm:text-sm balatro-btn shadow-[0_3px_0_#a86505] cursor-pointer leading-none balatro-text-shadow"
+            >
+              {t.options}
+            </button>
+          </div>
+        </div>
+
+        {/* Boss Blind Banner on Mobile Playing Screen */}
+        {boss && state.screen === 'PLAYING' && (
+          <div
+            className={`px-2 py-0.5 rounded bg-black/35 text-[11px] sm:text-xs font-medium text-center leading-tight truncate ${
+              state.bossDisabledThisRound || state.jokers.some((j) => !j.debuffed && j.defId === 'chicot')
+                ? 'line-through text-slate-300/70'
+                : 'text-amber-100'
+            }`}
+          >
+            <span className="font-display font-bold text-white mr-1">
+              {lang === 'tr' ? boss.nameTr : boss.name}:
+            </span>
+            {lang === 'tr' ? boss.descriptionTr : boss.description}
+          </div>
+        )}
+
+        {/* Row 2: Hand Preview (Chips x Mult) + Hands / Discards / $ / Ante */}
+        <div className="flex items-stretch gap-1.5 sm:gap-2 min-w-0">
+          <div className="relative flex-1 min-w-0 bg-[#222a32] border border-[#161c21] rounded-lg px-2 py-1 flex flex-col justify-center">
+            <div className="flex items-baseline justify-center gap-1 min-h-[16px] mb-1 px-0.5">
+              {scoreSlam !== null ? (
+                <span className="font-mono-num font-extrabold text-sm sm:text-base text-[#f5c542] balatro-text-shadow truncate leading-none">
+                  {formatBalatroNumber(scoreSlam)}
+                </span>
+              ) : handLevelUpNotice ? (
+                <span className="font-display font-bold text-xs sm:text-sm text-[#7dd3fc] balatro-text-shadow truncate leading-none">
+                  {handLevelUpNotice.handName} lvl.{handLevelUpNotice.level}
+                </span>
+              ) : disallowedReason && !isScoring ? (
+                <span className="font-display font-bold text-[11px] sm:text-xs text-[#fca5a5] truncate leading-none">
+                  {disallowedReason}
+                </span>
+              ) : (
+                <>
+                  <span className="font-display font-bold text-xs sm:text-sm text-white balatro-text-shadow truncate leading-none">
+                    {handDisplayName}
+                  </span>
+                  {previewHand && !hidePreview && (
+                    <span className="font-mono-num text-[11px] font-bold text-[#a5b4fc] shrink-0 leading-none">
+                      lvl.{previewLevel}
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1">
+              <div className="relative flex-1 min-w-0">
+                {isHighFire && (
+                  <div className="absolute -inset-x-0.5 -top-3 bottom-0 rounded-lg pointer-events-none balatro-flame-blue" />
+                )}
+                <div className="relative bg-[#009dff] rounded py-1 px-1.5 text-right font-mono-num font-extrabold text-sm sm:text-base text-white shadow-[0_3px_0_#005b99] balatro-text-shadow truncate leading-none">
+                  {hidePreview ? '?' : formatBalatroNumber(displayChips)}
+                </div>
+              </div>
+              <span className="font-display font-extrabold text-sm sm:text-base text-[#fe5f55] balatro-text-shadow leading-none shrink-0">
+                X
+              </span>
+              <div className="relative flex-1 min-w-0">
+                {isHighFire && (
+                  <div className="absolute -inset-x-0.5 -top-3 bottom-0 rounded-lg pointer-events-none balatro-flame-red" />
+                )}
+                <div className="relative bg-[#fe5f55] rounded py-1 px-1.5 text-left font-mono-num font-extrabold text-sm sm:text-base text-white shadow-[0_3px_0_#a32821] balatro-text-shadow truncate leading-none">
+                  {hidePreview ? '?' : formatBalatroNumber(displayMult)}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="shrink-0 grid grid-cols-4 gap-1 items-stretch">
+            <div className="bg-[#222a32] border border-[#161c21] rounded-lg px-1.5 py-1 flex flex-col items-center justify-center min-w-[36px] sm:min-w-[46px]">
+              <span className="text-[9px] sm:text-[10px] font-display font-bold text-slate-200 leading-none truncate max-w-[42px]">
+                {t.hands}
+              </span>
+              <span className="font-mono-num font-extrabold text-sm sm:text-base text-[#009dff] leading-tight mt-0.5">
+                {state.handsLeft}
+              </span>
+            </div>
+            <div className="bg-[#222a32] border border-[#161c21] rounded-lg px-1.5 py-1 flex flex-col items-center justify-center min-w-[36px] sm:min-w-[46px]">
+              <span className="text-[9px] sm:text-[10px] font-display font-bold text-slate-200 leading-none truncate max-w-[42px]">
+                {t.discards}
+              </span>
+              <span className="font-mono-num font-extrabold text-sm sm:text-base text-[#fe5f55] leading-tight mt-0.5">
+                {state.discardsLeft}
+              </span>
+            </div>
+            <div className="bg-[#222a32] border border-[#161c21] rounded-lg px-1.5 py-1 flex items-center justify-center min-w-[42px] sm:min-w-[54px]">
+              <span className="font-mono-num font-extrabold text-sm sm:text-lg text-[#f5c542] balatro-text-shadow leading-none">
+                ${state.money}
+              </span>
+            </div>
+            <div className="bg-[#222a32] border border-[#161c21] rounded-lg px-1.5 py-1 flex flex-col items-center justify-center min-w-[38px] sm:min-w-[48px]">
+              <span className="font-mono-num font-extrabold text-[11px] sm:text-xs text-[#f59e0b] leading-none">
+                A{state.ante}/8
+              </span>
+              <span className="font-mono-num font-bold text-[10px] sm:text-[11px] text-slate-200 leading-tight mt-0.5">
+                R{state.round}
+              </span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* AUTHENTIC DESKTOP SIDEBAR (>= 1024px) */}
+      <aside
+        className="hidden lg:flex w-[318px] xl:w-[338px] shrink-0 h-full bg-[#36414a] border-r-[3px] p-3 flex-col gap-2.5 z-20 shadow-[6px_0_18px_rgba(0,0,0,0.45)]"
+        style={{ borderRightColor: sidebarAccentBorder }}
+      >
       {/* Blind / Shop / Blind Select Header Banner */}
       {state.screen === 'SHOP' ? (
         <div className="rounded-xl p-2.5 bg-[#161c22] border-[3px] border-[#fe5f55]/85 balatro-shadow text-center flex flex-col items-center">
@@ -447,5 +628,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         </div>
       </div>
     </aside>
+    </>
   );
 };

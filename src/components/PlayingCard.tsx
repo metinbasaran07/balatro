@@ -289,8 +289,12 @@ export const PlayingCardView: React.FC<PlayingCardProps> = ({
   return (
     <div
       ref={anchorRef}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== 'touch') setHovered(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== 'touch') setHovered(false);
+      }}
       className="relative select-none group hover:z-[70] animate-card-enter"
       style={fanStyle}
       draggable={draggable}
@@ -422,9 +426,10 @@ export const PlayingCardView: React.FC<PlayingCardProps> = ({
           visible={hovered}
           preferredSide={tooltipSide}
           preferredAlign={tooltipAlign}
+          onDismiss={() => setHovered(false)}
         >
-          <div className="flex items-start gap-2 max-w-[calc(100vw-24px)]">
-            <div className="w-56 xl:w-64 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center shrink-0">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-1.5 sm:gap-2 max-w-[calc(100vw-16px)]">
+            <div className="w-[min(224px,calc(100vw-16px))] sm:w-56 xl:w-64 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center shrink-0">
               <div className="font-display font-bold text-lg xl:text-xl text-white balatro-text-shadow pb-1.5 leading-tight">
                 {card.enhancement === 'stone'
                   ? lang === 'tr'
@@ -487,7 +492,7 @@ export const PlayingCardView: React.FC<PlayingCardProps> = ({
             </div>
 
             {(edInfo || sealBadge) && (
-              <div className="flex flex-col gap-1.5 w-44 xl:w-52 shrink-0">
+              <div className="flex flex-col gap-1.5 w-full sm:w-44 xl:w-52 shrink-0">
                 {edInfo && (
                   <div className="bg-[#323d48] border-2 border-[#8293a6] rounded-xl p-1.5 balatro-shadow text-center">
                     <div className="font-display font-bold text-sm text-white balatro-text-shadow pb-1 leading-none">

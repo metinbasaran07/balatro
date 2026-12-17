@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 interface CardTooltipPortalProps {
@@ -7,6 +7,7 @@ interface CardTooltipPortalProps {
   preferredSide?: 'top' | 'bottom';
   preferredAlign?: 'center' | 'left' | 'right';
   gap?: number;
+  onDismiss?: () => void;
   children: React.ReactNode;
 }
 
@@ -16,6 +17,7 @@ export const CardTooltipPortal: React.FC<CardTooltipPortalProps> = ({
   preferredSide = 'top',
   preferredAlign = 'center',
   gap = 10,
+  onDismiss,
   children,
 }) => {
   const tipRef = useRef<HTMLDivElement>(null);
@@ -24,6 +26,18 @@ export const CardTooltipPortal: React.FC<CardTooltipPortalProps> = ({
     top: 0,
     ready: false,
   });
+
+  useEffect(() => {
+    if (!visible || !onDismiss) return;
+    const handleOutside = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (anchorRef.current && target && !anchorRef.current.contains(target)) {
+        onDismiss();
+      }
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    return () => document.removeEventListener('pointerdown', handleOutside);
+  }, [visible, onDismiss, anchorRef]);
 
   useLayoutEffect(() => {
     if (!visible) {
@@ -40,7 +54,7 @@ export const CardTooltipPortal: React.FC<CardTooltipPortalProps> = ({
       const t = tipEl.getBoundingClientRect();
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      const pad = 10;
+      const pad = 8;
 
       let left: number;
       if (preferredAlign === 'left') {
@@ -95,12 +109,12 @@ export const CardTooltipPortal: React.FC<CardTooltipPortalProps> = ({
         position: 'fixed',
         left: `${coords.left}px`,
         top: `${coords.top}px`,
-        maxWidth: 'calc(100vw - 20px)',
-        maxHeight: 'calc(100vh - 20px)',
+        maxWidth: 'calc(100vw - 16px)',
+        maxHeight: 'calc(100dvh - 16px)',
         opacity: coords.ready ? 1 : 0,
         zIndex: 120,
       }}
-      className="pointer-events-none select-none"
+      className="pointer-events-none select-none overflow-y-auto"
     >
       {children}
     </div>,

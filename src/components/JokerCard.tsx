@@ -315,8 +315,12 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
   return (
     <div
       ref={anchorRef}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== 'touch') setHovered(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== 'touch') setHovered(false);
+      }}
       className="relative group hover:z-[70] select-none"
       draggable={draggable}
       onDragStart={onDragStart}
@@ -335,7 +339,13 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
 
       <div
         key={isScoringTrigger && triggerKey !== undefined ? `jpop_${triggerKey}` : undefined}
-        onClick={onSelect}
+        onClick={() => {
+          if (onSelect) {
+            onSelect();
+          } else {
+            setHovered((v) => !v);
+          }
+        }}
         onMouseMove={handleCardTiltMove}
         onMouseLeave={handleCardTiltLeave}
         className={`relative ${compact ? 'balatro-card-sm' : 'balatro-card-md'} cursor-pointer balatro-tilt overflow-hidden bg-transparent transition-transform duration-150 ${
@@ -407,9 +417,10 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
         visible={hovered}
         preferredSide={tooltipSide}
         preferredAlign={tooltipAlign}
+        onDismiss={() => setHovered(false)}
       >
         {isFaceDown ? (
-          <div className="w-56 xl:w-64 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center">
+          <div className="w-[min(224px,calc(100vw-16px))] sm:w-56 xl:w-64 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center">
             <div className="font-display font-bold text-lg xl:text-xl text-white balatro-text-shadow pb-1.5">???</div>
             <div className="bg-[#f8fafc] text-[#28323d] rounded-xl px-3 py-2 text-sm xl:text-[15px] leading-snug shadow-inner border border-[#cbd5e1]">
               {lang === 'tr'
@@ -418,8 +429,8 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
             </div>
           </div>
         ) : (
-          <div className="flex items-start gap-2 max-w-[calc(100vw-24px)]">
-            <div className="w-60 xl:w-68 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center shrink-0">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-1.5 sm:gap-2 max-w-[calc(100vw-16px)]">
+            <div className="w-[min(240px,calc(100vw-16px))] sm:w-60 xl:w-68 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center shrink-0">
               <div className="font-display font-bold text-lg xl:text-xl text-white balatro-text-shadow pb-1.5 truncate px-1 leading-tight">
                 {lang === 'tr' ? def.nameTr : def.name}
               </div>
@@ -469,7 +480,7 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
             </div>
 
             {hasExtraModifiers && (
-              <div className="flex flex-col gap-1.5 w-44 xl:w-52 shrink-0">
+              <div className="flex flex-col gap-1.5 w-full sm:w-44 xl:w-52 shrink-0">
                 {edInfo && (
                   <div className="bg-[#323d48] border-2 border-[#8293a6] rounded-xl p-1.5 balatro-shadow text-center">
                     <div className="font-display font-bold text-sm text-white balatro-text-shadow pb-1 leading-none">
@@ -527,12 +538,12 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
 
       {/* Action tabs when selected */}
       {selected && (onSell || onMoveLeft || onMoveRight) && (
-        <div className="absolute -bottom-11 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5">
+        <div className="absolute -bottom-11 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1 sm:gap-1.5">
           {onMoveLeft && (
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onMoveLeft(); }}
-              className="px-2.5 py-1.5 rounded-lg bg-[#3b4754] hover:bg-[#4c5b6b] text-white text-sm font-bold balatro-btn cursor-pointer"
+              className="px-2 sm:px-2.5 py-1.5 rounded-lg bg-[#3b4754] hover:bg-[#4c5b6b] text-white text-xs sm:text-sm font-bold balatro-btn cursor-pointer"
               title="Move Left"
             >
               ◀
@@ -542,7 +553,7 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onSell(); }}
-              className="px-4 py-1.5 rounded-lg bg-[#22c55e] text-[#052e16] font-display font-bold text-sm xl:text-base uppercase whitespace-nowrap balatro-btn shadow-[0_4px_0_#15803d] cursor-pointer"
+              className="px-2.5 sm:px-4 py-1.5 rounded-lg bg-[#22c55e] text-[#052e16] font-display font-bold text-xs sm:text-sm xl:text-base uppercase whitespace-nowrap balatro-btn shadow-[0_4px_0_#15803d] cursor-pointer"
             >
               {lang === 'tr' ? `SAT $${sellValue}` : `SELL $${sellValue}`}
             </button>
@@ -551,12 +562,20 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onMoveRight(); }}
-              className="px-2.5 py-1.5 rounded-lg bg-[#3b4754] hover:bg-[#4c5b6b] text-white text-sm font-bold balatro-btn cursor-pointer"
+              className="px-2 sm:px-2.5 py-1.5 rounded-lg bg-[#3b4754] hover:bg-[#4c5b6b] text-white text-xs sm:text-sm font-bold balatro-btn cursor-pointer"
               title="Move Right"
             >
               ▶
             </button>
           )}
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setHovered((v) => !v); }}
+            className="lg:hidden px-2 py-1.5 rounded-lg bg-[#009dff] text-white text-xs font-display font-bold balatro-btn cursor-pointer"
+            aria-label="Info"
+          >
+            ?
+          </button>
         </div>
       )}
     </div>
@@ -613,8 +632,12 @@ export const ConsumableCardView: React.FC<ConsumableCardViewProps> = ({
   return (
     <div
       ref={anchorRef}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== 'touch') setHovered(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== 'touch') setHovered(false);
+      }}
       className="relative group hover:z-[70] select-none"
     >
       {triggerBadge && (
@@ -624,7 +647,13 @@ export const ConsumableCardView: React.FC<ConsumableCardViewProps> = ({
       )}
 
       <div
-        onClick={onSelect}
+        onClick={() => {
+          if (onSelect) {
+            onSelect();
+          } else {
+            setHovered((v) => !v);
+          }
+        }}
         onMouseMove={handleCardTiltMove}
         onMouseLeave={handleCardTiltLeave}
         className={`relative ${compact ? 'balatro-card-sm' : 'balatro-card-consumable'} cursor-pointer balatro-tilt overflow-hidden bg-transparent transition-transform duration-150 ${
@@ -645,9 +674,10 @@ export const ConsumableCardView: React.FC<ConsumableCardViewProps> = ({
         visible={hovered}
         preferredSide={tooltipSide}
         preferredAlign={tooltipAlign}
+        onDismiss={() => setHovered(false)}
       >
-        <div className="flex items-start gap-2 max-w-[calc(100vw-24px)]">
-          <div className="w-60 xl:w-68 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center shrink-0">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-1.5 sm:gap-2 max-w-[calc(100vw-16px)]">
+          <div className="w-[min(240px,calc(100vw-16px))] sm:w-60 xl:w-68 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center shrink-0">
             <div className="font-display font-bold text-lg xl:text-xl text-white balatro-text-shadow pb-1.5 truncate px-1 leading-tight">
               {lang === 'tr' ? def.nameTr : def.name}
             </div>
@@ -676,7 +706,7 @@ export const ConsumableCardView: React.FC<ConsumableCardViewProps> = ({
           </div>
 
           {edInfo && (
-            <div className="w-44 xl:w-52 bg-[#323d48] border-2 border-[#8293a6] rounded-xl p-1.5 balatro-shadow text-center shrink-0">
+            <div className="w-full sm:w-44 xl:w-52 bg-[#323d48] border-2 border-[#8293a6] rounded-xl p-1.5 balatro-shadow text-center shrink-0">
               <div className="font-display font-bold text-sm text-white balatro-text-shadow pb-1 leading-none">
                 {lang === 'tr' ? edInfo.trTitle : edInfo.enTitle}
               </div>
@@ -689,12 +719,12 @@ export const ConsumableCardView: React.FC<ConsumableCardViewProps> = ({
       </CardTooltipPortal>
 
       {selected && (onUse || onSell) && (
-        <div className="absolute -bottom-11 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5">
+        <div className="absolute -bottom-11 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1 sm:gap-1.5">
           {onUse && (
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onUse(); }}
-              className="px-4 py-1.5 rounded-lg bg-[#fe5f55] text-white font-display font-bold text-sm xl:text-base uppercase whitespace-nowrap balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer"
+              className="px-2.5 sm:px-4 py-1.5 rounded-lg bg-[#fe5f55] text-white font-display font-bold text-xs sm:text-sm xl:text-base uppercase whitespace-nowrap balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer"
             >
               {lang === 'tr' ? 'KULLAN' : 'USE'}
             </button>
@@ -703,11 +733,19 @@ export const ConsumableCardView: React.FC<ConsumableCardViewProps> = ({
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onSell(); }}
-              className="px-3.5 py-1.5 rounded-lg bg-[#22c55e] text-[#052e16] font-display font-bold text-sm xl:text-base whitespace-nowrap balatro-btn shadow-[0_4px_0_#15803d] cursor-pointer"
+              className="px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-[#22c55e] text-[#052e16] font-display font-bold text-xs sm:text-sm xl:text-base whitespace-nowrap balatro-btn shadow-[0_4px_0_#15803d] cursor-pointer"
             >
               ${sellValue}
             </button>
           )}
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setHovered((v) => !v); }}
+            className="lg:hidden px-2 py-1.5 rounded-lg bg-[#009dff] text-white text-xs font-display font-bold balatro-btn cursor-pointer"
+            aria-label="Info"
+          >
+            ?
+          </button>
         </div>
       )}
     </div>
@@ -730,8 +768,12 @@ export const VoucherCardView: React.FC<{
   return (
     <div
       ref={anchorRef}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== 'touch') setHovered(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== 'touch') setHovered(false);
+      }}
       className="relative group hover:z-[70] flex flex-col items-center"
     >
       <div className="mb-1 px-3 py-0.5 rounded-md bg-[#11161c] border-2 border-[#f5c542] font-mono-num font-bold text-sm xl:text-base text-[#f5c542] balatro-shadow leading-tight">
@@ -739,6 +781,7 @@ export const VoucherCardView: React.FC<{
       </div>
 
       <div
+        onClick={() => setHovered((val) => !val)}
         onMouseMove={handleCardTiltMove}
         onMouseLeave={handleCardTiltLeave}
         className="balatro-card-md bg-transparent balatro-tilt drop-shadow-[0_6px_0_rgba(0,0,0,0.5)] flex items-center justify-center cursor-pointer"
@@ -759,8 +802,8 @@ export const VoucherCardView: React.FC<{
         </button>
       )}
 
-      <CardTooltipPortal anchorRef={anchorRef} visible={hovered} preferredSide="top">
-        <div className="w-64 xl:w-72 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center">
+      <CardTooltipPortal anchorRef={anchorRef} visible={hovered} preferredSide="top" onDismiss={() => setHovered(false)}>
+        <div className="w-[min(256px,calc(100vw-16px))] sm:w-64 xl:w-72 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center">
           <div className="font-display font-bold text-lg xl:text-xl text-white balatro-text-shadow pb-1.5 leading-tight">
             {lang === 'tr' ? v.nameTr : v.name}
           </div>
@@ -805,8 +848,12 @@ export const BoosterPackView: React.FC<{
   return (
     <div
       ref={anchorRef}
-      onMouseEnter={() => !hidePrice && setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onPointerEnter={(e) => {
+        if (!hidePrice && e.pointerType !== 'touch') setHovered(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== 'touch') setHovered(false);
+      }}
       className="relative group hover:z-[70] flex flex-col items-center"
     >
       {!hidePrice && (
@@ -853,8 +900,8 @@ export const BoosterPackView: React.FC<{
       </button>
 
       {!hidePrice && (
-        <CardTooltipPortal anchorRef={anchorRef} visible={hovered} preferredSide="top">
-          <div className="w-60 xl:w-68 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center">
+        <CardTooltipPortal anchorRef={anchorRef} visible={hovered} preferredSide="top" onDismiss={() => setHovered(false)}>
+          <div className="w-[min(240px,calc(100vw-16px))] sm:w-60 xl:w-68 bg-[#323d48] border-[3px] border-[#8293a6] rounded-2xl p-2 balatro-shadow text-center">
             <div className="font-display font-bold text-lg xl:text-xl text-white balatro-text-shadow pb-1.5 leading-tight">
               {label}
             </div>

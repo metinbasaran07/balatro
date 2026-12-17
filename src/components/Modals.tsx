@@ -69,23 +69,23 @@ export const NewRunModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-3xl balatro-panel rounded-2xl p-5 sm:p-6 flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-[#4e5e6e]/60 pb-3">
-          <h2 className="font-display font-bold text-3xl text-white balatro-text-shadow tracking-wide">
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+      <div className="w-full max-w-3xl balatro-panel rounded-2xl p-3.5 sm:p-6 flex flex-col gap-3 sm:gap-4 max-h-[92dvh] overflow-y-auto">
+        <div className="flex items-center justify-between border-b border-[#4e5e6e]/60 pb-2.5 sm:pb-3">
+          <h2 className="font-display font-bold text-2xl sm:text-3xl text-white balatro-text-shadow tracking-wide">
             {t.newRun}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-base balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer"
+            className="px-4 py-1.5 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-sm sm:text-base balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer"
           >
             {t.back}
           </button>
         </div>
 
         {/* Deck Carousel Showcase */}
-        <div className="balatro-well rounded-2xl p-4 flex flex-col gap-3">
+        <div className="balatro-well rounded-2xl p-3 sm:p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <span className="text-sm font-display font-bold uppercase tracking-wider text-slate-300">
               {t.selectDeck}
@@ -95,11 +95,11 @@ export const NewRunModal: React.FC<{
             </span>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-4">
             <button
               type="button"
               onClick={() => stepDeck(-1)}
-              className="w-11 h-24 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-2xl balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer shrink-0 flex items-center justify-center"
+              className="w-9 sm:w-11 h-20 sm:h-24 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-xl sm:text-2xl balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer shrink-0 flex items-center justify-center"
               aria-label="Previous Deck"
             >
               ◀
@@ -165,7 +165,7 @@ export const NewRunModal: React.FC<{
             <button
               type="button"
               onClick={() => stepDeck(1)}
-              className="w-11 h-24 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-2xl balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer shrink-0 flex items-center justify-center"
+              className="w-9 sm:w-11 h-20 sm:h-24 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-xl sm:text-2xl balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer shrink-0 flex items-center justify-center"
               aria-label="Next Deck"
             >
               ▶
@@ -207,7 +207,7 @@ export const NewRunModal: React.FC<{
         </div>
 
         {/* Stake Carousel Selector */}
-        <div className="balatro-well rounded-2xl p-4 flex flex-col gap-3">
+        <div className="balatro-well rounded-2xl p-3 sm:p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <span className="text-sm font-display font-bold uppercase tracking-wider text-slate-300">
               {t.selectStake}
@@ -217,23 +217,23 @@ export const NewRunModal: React.FC<{
             </span>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-4">
             <button
               type="button"
               onClick={() => stepStake(-1)}
-              className="w-11 h-16 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-2xl balatro-btn shadow-[0_4px_0_#995c00] cursor-pointer shrink-0 flex items-center justify-center"
+              className="w-9 sm:w-11 h-14 sm:h-16 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-xl sm:text-2xl balatro-btn shadow-[0_4px_0_#995c00] cursor-pointer shrink-0 flex items-center justify-center"
               aria-label="Previous Stake"
             >
               ◀
             </button>
 
-            <div className="flex-1 bg-[#11161c] rounded-xl p-3 border-2 border-[#33404d] flex items-center gap-3.5 min-w-0">
+            <div className="flex-1 bg-[#11161c] rounded-xl p-2.5 sm:p-3 border-2 border-[#33404d] flex items-center gap-2.5 sm:gap-3.5 min-w-0">
               <div className={`shrink-0 ${!stakeUnlocked ? 'grayscale opacity-60' : ''}`}>
-                <StakeChipSprite stakeId={selectedStake.id} className="w-12 h-12 object-contain" />
+                <StakeChipSprite stakeId={selectedStake.id} className="w-10 h-10 sm:w-12 sm:h-12 object-contain" />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-display font-bold text-xl text-white balatro-text-shadow">
+                  <span className="font-display font-bold text-lg sm:text-xl text-white balatro-text-shadow">
                     {!stakeUnlocked ? '🔒 ' : ''}
                     {lang === 'tr' ? selectedStake.nameTr : selectedStake.name}
                   </span>
@@ -243,7 +243,7 @@ export const NewRunModal: React.FC<{
                     </span>
                   )}
                 </div>
-                <p className={`text-sm mt-0.5 leading-snug ${stakeUnlocked ? 'text-slate-200' : 'text-amber-300'}`}>
+                <p className={`text-xs sm:text-sm mt-0.5 leading-snug ${stakeUnlocked ? 'text-slate-200' : 'text-amber-300'}`}>
                   {stakeUnlocked
                     ? lang === 'tr'
                       ? selectedStake.descriptionTr
@@ -258,7 +258,7 @@ export const NewRunModal: React.FC<{
             <button
               type="button"
               onClick={() => stepStake(1)}
-              className="w-11 h-16 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-2xl balatro-btn shadow-[0_4px_0_#995c00] cursor-pointer shrink-0 flex items-center justify-center"
+              className="w-9 sm:w-11 h-14 sm:h-16 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-xl sm:text-2xl balatro-btn shadow-[0_4px_0_#995c00] cursor-pointer shrink-0 flex items-center justify-center"
               aria-label="Next Stake"
             >
               ▶
@@ -351,16 +351,16 @@ export const RunInfoModal: React.FC<{
   const boss = BOSS_BLIND_MAP[state.bossBlindId];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-5 balatro-shadow flex flex-col gap-4 max-h-[88vh]">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+      <div className="w-full max-w-2xl bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-3.5 sm:p-5 balatro-shadow flex flex-col gap-3 sm:gap-4 max-h-[90dvh]">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
             {(['hands', 'blinds', 'vouchers'] as const).map((k) => (
               <button
                 key={k}
                 type="button"
                 onClick={() => setTab(k)}
-                className={`px-4 py-2 rounded-xl font-display font-bold text-sm balatro-btn cursor-pointer ${
+                className={`px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl font-display font-bold text-xs sm:text-sm balatro-btn cursor-pointer ${
                   tab === k ? 'bg-[#fe5f55] text-white' : 'bg-[#28323e] text-slate-300'
                 }`}
               >
@@ -371,7 +371,7 @@ export const RunInfoModal: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 rounded-lg bg-slate-700 text-white font-display font-bold text-sm balatro-btn cursor-pointer"
+            className="px-3 py-1.5 rounded-lg bg-slate-700 text-white font-display font-bold text-xs sm:text-sm balatro-btn cursor-pointer ml-auto"
           >
             {t.close}
           </button>
@@ -393,25 +393,25 @@ export const RunInfoModal: React.FC<{
                 return (
                   <div
                     key={handName}
-                    className="flex items-center justify-between bg-[#11161c] rounded-xl px-3.5 py-2 border border-slate-700/80"
+                    className="flex items-center justify-between gap-2 bg-[#11161c] rounded-xl px-2.5 sm:px-3.5 py-2 border border-slate-700/80"
                   >
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono-num text-xs font-bold text-amber-300 w-10">
+                    <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                      <span className="font-mono-num text-xs font-bold text-amber-300 w-8 sm:w-10 shrink-0">
                         Lv.{info.level}
                       </span>
-                      <span className="font-display font-bold text-sm text-white">
+                      <span className="font-display font-bold text-xs sm:text-sm text-white truncate">
                         {lang === 'tr' ? POKER_HAND_NAMES_TR[handName] : handName}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded bg-[#009dff] font-mono-num font-bold text-xs text-white min-w-[54px] text-right">
+                    <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+                      <span className="px-1.5 sm:px-2 py-0.5 rounded bg-[#009dff] font-mono-num font-bold text-xs text-white min-w-[40px] sm:min-w-[54px] text-right">
                         {stats.chips}
                       </span>
                       <span className="text-[#fe5f55] font-bold text-xs">×</span>
-                      <span className="px-2 py-0.5 rounded bg-[#fe5f55] font-mono-num font-bold text-xs text-white min-w-[44px] text-left">
+                      <span className="px-1.5 sm:px-2 py-0.5 rounded bg-[#fe5f55] font-mono-num font-bold text-xs text-white min-w-[34px] sm:min-w-[44px] text-left">
                         {stats.mult}
                       </span>
-                      <span className="font-mono-num text-xs text-slate-400 w-10 text-right">
+                      <span className="font-mono-num text-[11px] sm:text-xs text-slate-400 w-7 sm:w-10 text-right">
                         #{info.timesPlayed}
                       </span>
                     </div>
@@ -566,8 +566,8 @@ export const DeckInspectorModal: React.FC<{
   const ranks: Rank[] = [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-3xl bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-5 balatro-shadow flex flex-col gap-4 max-h-[88vh]">
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+      <div className="w-full max-w-3xl bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-3.5 sm:p-5 balatro-shadow flex flex-col gap-3 sm:gap-4 max-h-[90dvh]">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="font-display font-bold text-xl text-white">{t.deckPreview}</h2>
@@ -723,10 +723,10 @@ export const CollectionModal: React.FC<{
   );
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-6xl bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-5 balatro-shadow flex flex-col gap-4 max-h-[90vh]">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 flex-wrap">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+      <div className="w-full max-w-6xl bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-3.5 sm:p-5 balatro-shadow flex flex-col gap-3 sm:gap-4 max-h-[92dvh]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 overflow-x-auto sm:flex-wrap pb-1 sm:pb-0">
             {(
               [
                 ['jokers', `${t.jokers} (${progress.discoveredJokers.length}/${JOKER_DEFS.length})`],
@@ -744,7 +744,7 @@ export const CollectionModal: React.FC<{
                 key={k}
                 type="button"
                 onClick={() => setTab(k)}
-                className={`px-3 py-1.5 rounded-xl font-display font-bold text-sm balatro-btn cursor-pointer ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-xl font-display font-bold text-xs sm:text-sm balatro-btn cursor-pointer whitespace-nowrap shrink-0 ${
                   tab === k ? 'bg-[#009dff] text-white' : 'bg-[#28323e] text-slate-300'
                 }`}
               >
@@ -752,14 +752,14 @@ export const CollectionModal: React.FC<{
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-3">
-            <span className="text-sm font-mono-num font-bold text-[#f5c542]">
+          <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+            <span className="text-xs sm:text-sm font-mono-num font-bold text-[#f5c542]">
               {t.discoveredCount}: {discoveredTotal}/{collectionTotal}
             </span>
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-1.5 rounded-lg bg-[#fe5f55] text-white font-display font-bold text-sm balatro-btn cursor-pointer"
+              className="px-4 py-1.5 rounded-lg bg-[#fe5f55] text-white font-display font-bold text-xs sm:text-sm balatro-btn cursor-pointer"
             >
               {t.close}
             </button>
@@ -971,8 +971,8 @@ export const OptionsModal: React.FC<{
   const [confirmReset, setConfirmReset] = useState(false);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-6 balatro-shadow flex flex-col gap-3.5 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+      <div className="w-full max-w-md bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-4 sm:p-6 balatro-shadow flex flex-col gap-3 sm:gap-3.5 max-h-[92dvh] overflow-y-auto">
         <div className="flex items-center justify-between">
           <h2 className="font-display font-bold text-2xl text-white">{t.options}</h2>
           <button
@@ -1283,13 +1283,13 @@ export const EndScreenModal: React.FC<{
         {/* Top Banner: Authentic Balatro GAME OVER / YOU WIN! Header */}
         <div className="relative flex items-center justify-center">
           <div
-            className={`w-full rounded-xl py-2 px-10 text-center border-2 ${
+            className={`w-full rounded-xl py-2 px-20 sm:px-24 text-center border-2 ${
               isVictory
                 ? 'bg-gradient-to-r from-[#d97706] via-[#f5c542] to-[#d97706] border-[#fef08a] shadow-[0_4px_0_#92400e]'
                 : 'bg-[#fe5f55] border-[#fca5a5]/70 shadow-[0_4px_0_#991b1b]'
             }`}
           >
-            <h2 className="font-display font-extrabold text-3xl sm:text-4xl tracking-wider text-white uppercase balatro-text-shadow leading-none">
+            <h2 className="font-display font-extrabold text-xl sm:text-3xl md:text-4xl tracking-wider text-white uppercase balatro-text-shadow leading-none truncate">
               {isVictory ? t.victory : t.gameOver}
             </h2>
           </div>
@@ -1297,41 +1297,41 @@ export const EndScreenModal: React.FC<{
           <button
             type="button"
             onClick={() => setPeeking(true)}
-            className="absolute right-2 px-2.5 py-1 rounded-lg bg-[#1b2229]/95 hover:bg-[#33404d] border border-slate-500/80 text-slate-100 font-display font-bold text-[11px] sm:text-xs uppercase balatro-btn cursor-pointer"
+            className="absolute right-1.5 sm:right-2 px-2 sm:px-2.5 py-1 rounded-lg bg-[#1b2229]/95 hover:bg-[#33404d] border border-slate-500/80 text-slate-100 font-display font-bold text-[10px] sm:text-xs uppercase balatro-btn cursor-pointer"
           >
             {t.viewBoard}
           </button>
         </div>
 
         {/* 2-Column Original Balatro Body: Left Jimbo + Buttons, Right Stat Rows */}
-        <div className="grid grid-cols-1 md:grid-cols-[196px_1fr] gap-3.5 items-stretch">
+        <div className="grid grid-cols-1 md:grid-cols-[196px_1fr] gap-3 sm:gap-3.5 items-stretch">
           {/* LEFT COLUMN: Speech Bubble + Jimbo + Action Buttons */}
           <div className="flex flex-col items-center justify-between gap-2.5">
-            <div className="w-full flex flex-col items-center gap-2.5">
-              {/* Comic Speech Bubble pointing down at Jimbo */}
-              <div className="relative w-full bg-[#f8fafc] text-[#111827] rounded-xl px-3 py-2 border-2 border-[#cbd5e1] shadow-[0_3px_0_rgba(0,0,0,0.45)] text-center">
-                <p className="font-display font-bold text-sm leading-snug text-[#1e293b]">
+            <div className="w-full flex flex-row md:flex-col items-center gap-2.5">
+              {/* Comic Speech Bubble */}
+              <div className="relative flex-1 md:w-full bg-[#f8fafc] text-[#111827] rounded-xl px-3 py-2 border-2 border-[#cbd5e1] shadow-[0_3px_0_rgba(0,0,0,0.45)] text-center">
+                <p className="font-display font-bold text-xs sm:text-sm leading-snug text-[#1e293b]">
                   “{quip}”
                 </p>
                 <span
-                  className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-3 h-3 bg-[#f8fafc] border-r-2 border-b-2 border-[#cbd5e1] rotate-45"
+                  className="hidden md:block absolute -bottom-2 left-1/2 -translate-x-1/2 w-3 h-3 bg-[#f8fafc] border-r-2 border-b-2 border-[#cbd5e1] rotate-45"
                   aria-hidden="true"
                 />
               </div>
 
               {/* Jimbo Joker Card */}
-              <div className="w-20 sm:w-24 aspect-[71/95] rounded-lg border-2 border-white bg-[#f8fafc] p-0.5 shadow-[0_6px_0_rgba(0,0,0,0.55)] overflow-hidden animate-card-idle">
+              <div className="w-16 sm:w-20 md:w-24 aspect-[71/95] shrink-0 rounded-lg border-2 border-white bg-[#f8fafc] p-0.5 shadow-[0_6px_0_rgba(0,0,0,0.55)] overflow-hidden animate-card-idle">
                 <JokerSpriteImage def={jimboDef} className="w-full h-full object-contain" />
               </div>
             </div>
 
             {/* Stacked Action Buttons */}
-            <div className="w-full flex flex-col gap-2 mt-auto">
+            <div className="w-full grid grid-cols-2 md:flex md:flex-col gap-2 mt-auto">
               {isVictory && onContinueEndless && (
                 <button
                   type="button"
                   onClick={onContinueEndless}
-                  className="w-full py-2.5 rounded-xl bg-[#a855f7] text-white font-display font-bold text-base uppercase balatro-btn shadow-[0_4px_0_#6b21a8] cursor-pointer"
+                  className="col-span-2 w-full py-2.5 rounded-xl bg-[#a855f7] text-white font-display font-bold text-sm sm:text-base uppercase balatro-btn shadow-[0_4px_0_#6b21a8] cursor-pointer"
                 >
                   {t.endlessMode}
                 </button>
@@ -1339,14 +1339,14 @@ export const EndScreenModal: React.FC<{
               <button
                 type="button"
                 onClick={onNewRun}
-                className="w-full py-2.5 rounded-xl bg-[#009dff] text-white font-display font-bold text-base uppercase balatro-btn shadow-[0_4px_0_#005b99] cursor-pointer"
+                className="w-full py-2.5 rounded-xl bg-[#009dff] text-white font-display font-bold text-sm sm:text-base uppercase balatro-btn shadow-[0_4px_0_#005b99] cursor-pointer"
               >
                 {t.newRunBtn}
               </button>
               <button
                 type="button"
                 onClick={onMainMenu}
-                className="w-full py-2 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-sm uppercase balatro-btn shadow-[0_4px_0_#991b1b] cursor-pointer"
+                className="w-full py-2.5 md:py-2 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-sm uppercase balatro-btn shadow-[0_4px_0_#991b1b] cursor-pointer"
               >
                 {t.mainMenu}
               </button>

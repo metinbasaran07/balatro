@@ -15,10 +15,20 @@
     --font-mono: 'm6x11plus', 'Pixelify Sans', monospace;
   }
 
+  html,
+  body,
+  #root {
+    max-width: 100%;
+    overflow-x: hidden;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+  }
+
   body {
     font-family: var(--font-body);
     user-select: none;
     -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
@@ -66,6 +76,33 @@
   width: clamp(82px, min(8vw, 13.4vh), 120px);
   aspect-ratio: 71 / 95;
   border-radius: 9px;
+}
+
+@media (max-width: 1023px) {
+  .balatro-card-sm {
+    width: clamp(44px, min(11vw, 8vh), 64px);
+    border-radius: 5px;
+  }
+
+  .balatro-card-md {
+    width: clamp(54px, min(13.5vw, 10.5vh), 88px);
+    border-radius: 7px;
+  }
+
+  .balatro-card-lg {
+    width: clamp(74px, min(18vw, 14vh), 116px);
+    border-radius: 8px;
+  }
+
+  .balatro-card-consumable {
+    width: clamp(52px, min(13vw, 10vh), 84px);
+    border-radius: 7px;
+  }
+
+  .balatro-pack-card {
+    width: clamp(64px, min(15.5vw, 11.5vh), 96px);
+    border-radius: 8px;
+  }
 }
 
 @keyframes shopSignFrames {

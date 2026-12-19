@@ -2038,7 +2038,7 @@ export default function App() {
   // ---------------- TITLE SCREEN ----------------
   if (!run) {
     return (
-      <div className="relative w-full min-h-[100dvh] h-[100dvh] flex flex-col justify-between p-3 sm:p-6 overflow-y-auto overflow-x-hidden">
+      <div className="safe-title relative w-full min-h-[100dvh] h-[100dvh] flex flex-col justify-between p-3 sm:p-6 overflow-y-auto overflow-x-hidden">
         <SwirlBackground mode="title" crtEnabled={settings.crtEnabled} />
 
         <div className="relative z-20 w-full flex items-center justify-between gap-2 flex-wrap shrink-0">
@@ -2088,18 +2088,18 @@ export default function App() {
         </div>
         <OfflineIndicator lang={lang} />
 
-        <div className="flex-1 flex flex-col items-center justify-center gap-5 sm:gap-8 z-10 my-3">
+        <div className="title-layout flex-1 flex flex-col items-center justify-center gap-5 sm:gap-8 z-10 my-3">
           <div className="relative flex items-center justify-center max-w-full">
             <img
               src="/atlas/balatro.png"
               alt="Balatro"
-              className="relative z-10 w-[min(86vw,380px)] sm:w-[600px] xl:w-[680px] h-auto pixelated drop-shadow-[0_12px_0_rgba(0,0,0,0.72)] pointer-events-none"
+              className="title-logo relative z-10 w-[min(86vw,380px)] sm:w-[600px] xl:w-[680px] h-auto pixelated drop-shadow-[0_12px_0_rgba(0,0,0,0.72)] pointer-events-none"
               draggable={false}
             />
 
             {/* Clickable Ace of Spades centered over the Jester pole just like Balatro's Title Screen */}
             <div
-              className={`absolute left-1/2 top-[51%] -translate-x-1/2 -translate-y-1/2 z-20 scale-[0.72] sm:scale-[1.05] transition-transform duration-300 ${
+              className={`title-ace absolute left-1/2 top-[51%] -translate-x-1/2 -translate-y-1/2 z-20 scale-[0.72] sm:scale-[1.05] transition-transform duration-300 ${
                 titleAceFlipped ? 'rotate-6' : 'animate-card-idle'
               }`}
             >
@@ -2126,7 +2126,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="w-full max-w-[360px] sm:max-w-none sm:w-auto balatro-panel rounded-2xl p-3 sm:p-5 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center gap-2.5 sm:gap-3.5">
+          <div className="title-menu w-full max-w-[360px] sm:max-w-none sm:w-auto balatro-panel rounded-2xl p-3 sm:p-5 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center gap-2.5 sm:gap-3.5">
             <button
               type="button"
               onClick={() => {
@@ -2214,7 +2214,7 @@ export default function App() {
   const maxConsumables = getEffectiveMaxConsumables(run);
 
   return (
-    <div className="relative w-full h-[100dvh] flex flex-col lg:flex-row overflow-hidden">
+    <div className="game-shell relative w-full h-[100dvh] flex flex-col lg:flex-row overflow-hidden">
       <SwirlBackground mode={bgMode} crtEnabled={settings.crtEnabled} />
 
       <LeftSidebar
@@ -2254,7 +2254,7 @@ export default function App() {
             deselectHandCards();
           }
         }}
-        className={`flex-1 min-h-0 flex flex-col justify-between p-2 sm:p-3 xl:p-4 min-w-0 relative overflow-hidden ${screenShake ? 'animate-screen-shake' : ''}`}
+        className={`safe-main flex-1 min-h-0 flex flex-col justify-between p-2 sm:p-3 xl:p-4 min-w-0 relative overflow-hidden ${screenShake ? 'animate-screen-shake' : ''}`}
       >
         {toast && (
           <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[90] max-w-[calc(100vw-24px)] px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl bg-[#11161c] border-2 border-[#f5c542] text-white font-display font-bold text-sm sm:text-base text-center balatro-shadow">
@@ -2265,7 +2265,7 @@ export default function App() {
         {/* TOP BAR: Authentic Balatro Translucent Joker & Consumable Trays */}
         <div className="flex items-start justify-between gap-2 sm:gap-4 relative z-40 shrink-0">
           <div className="flex-1 flex flex-col items-stretch min-w-0">
-            <div className="bg-black/28 rounded-xl sm:rounded-2xl px-2 sm:px-3.5 py-1.5 sm:py-2 min-h-[82px] sm:min-h-[112px] lg:min-h-[128px] xl:min-h-[158px] flex items-center">
+            <div className="tray-jokers bg-black/28 rounded-xl sm:rounded-2xl px-2 sm:px-3.5 py-1.5 sm:py-2 min-h-[82px] sm:min-h-[112px] lg:min-h-[128px] xl:min-h-[158px] flex items-center">
               <div
                 className={`flex items-center w-full ${
                   run.jokers.length > 8
@@ -2328,14 +2328,14 @@ export default function App() {
               </div>
             </div>
             <div className="flex items-center justify-start px-2 mt-0.5 sm:mt-1">
-              <span className="text-xs sm:text-sm font-mono-num font-bold text-white/85 balatro-text-shadow">
+              <span className="tray-count text-xs sm:text-sm font-mono-num font-bold text-white/85 balatro-text-shadow">
                 {run.jokers.length}/{maxJokers}
               </span>
             </div>
           </div>
 
           <div className="flex flex-col items-end shrink-0">
-            <div className="bg-black/28 rounded-xl sm:rounded-2xl px-2 sm:px-3.5 py-1.5 sm:py-2 min-h-[82px] sm:min-h-[112px] lg:min-h-[128px] xl:min-h-[158px] min-w-[74px] sm:min-w-[160px] lg:min-w-[206px] xl:min-w-[240px] flex items-center justify-center">
+            <div className="tray-consumables bg-black/28 rounded-xl sm:rounded-2xl px-2 sm:px-3.5 py-1.5 sm:py-2 min-h-[82px] sm:min-h-[112px] lg:min-h-[128px] xl:min-h-[158px] min-w-[74px] sm:min-w-[160px] lg:min-w-[206px] xl:min-w-[240px] flex items-center justify-center">
               <div
                 className={`flex items-center ${
                   run.consumables.length > 2
@@ -2373,7 +2373,7 @@ export default function App() {
               </div>
             </div>
             <div className="w-full flex items-center justify-end px-2 mt-0.5 sm:mt-1">
-              <span className="text-xs sm:text-sm font-mono-num font-bold text-white/85 balatro-text-shadow">
+              <span className="tray-count text-xs sm:text-sm font-mono-num font-bold text-white/85 balatro-text-shadow">
                 {run.consumables.length}/{maxConsumables}
               </span>
             </div>
@@ -2384,7 +2384,7 @@ export default function App() {
         <div className="flex-1 flex flex-col justify-between min-h-0 relative">
           {!run.openPack && run.screen === 'BLIND_SELECT' && (
           <div className="flex-1 min-h-0 overflow-y-auto flex items-start md:items-center justify-center py-1 sm:py-2 px-0.5">
-            <div className="w-full max-w-5xl bg-[#222a33]/85 border-[3px] sm:border-4 border-[#3a4754] rounded-2xl p-2.5 sm:p-4 balatro-shadow grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 items-stretch">
+            <div className="blind-select-grid w-full max-w-5xl bg-[#222a33]/85 border-[3px] sm:border-4 border-[#3a4754] rounded-2xl p-2.5 sm:p-4 balatro-shadow grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 items-stretch">
               {([0, 1, 2] as const).map((idx) => {
                 const isCurrent = run.blindIndex === idx;
                 const isSkipped = (run.skippedBlindsThisAnte ?? []).includes(idx);
@@ -2414,7 +2414,7 @@ export default function App() {
                 return (
                   <div
                     key={idx}
-                    className={`rounded-2xl border-4 p-3.5 xl:p-4 flex flex-col justify-between gap-3 transition-all ${
+                    className={`blind-select-card rounded-2xl border-4 p-3.5 xl:p-4 flex flex-col justify-between gap-3 transition-all ${
                       isCurrent
                         ? 'bg-[#2c353d] border-[#f59e0b] balatro-shadow'
                         : 'bg-[#181f26]/90 border-[#2b3540] opacity-70'
@@ -2594,7 +2594,7 @@ export default function App() {
               )}
             </div>
 
-            <div className="flex flex-col md:flex-row items-center md:items-end justify-between gap-2 md:gap-4 shrink-0">
+            <div className="playing-bottom-bar flex flex-col md:flex-row items-center md:items-end justify-between gap-2 md:gap-4 shrink-0">
               <div className="w-full md:flex-1 flex flex-col items-center gap-1.5 sm:gap-2.5 min-w-0">
                 {(() => {
                   const visibleHand = isScoring
@@ -2617,7 +2617,7 @@ export default function App() {
                   const handLocked = isScoring || isLossSettling || run.screen !== 'PLAYING';
                   return (
                     <>
-                      <div className={`flex items-center justify-center ${spacingClass} px-1 sm:px-2 pt-3 sm:pt-4 pb-1 min-h-[104px] sm:min-h-[136px] lg:min-h-[146px] xl:min-h-[172px] w-full`}>
+                      <div className={`hand-fan flex items-center justify-center ${spacingClass} px-1 sm:px-2 pt-3 sm:pt-4 pb-1 min-h-[104px] sm:min-h-[136px] lg:min-h-[146px] xl:min-h-[172px] w-full`}>
                         {visibleHand.map((card, i) => {
                           const norm = i - mid;
                           const fanAngle = n > 1 ? Number((norm * Math.min(2.0, 10 / n)).toFixed(2)) : 0;
@@ -2670,7 +2670,7 @@ export default function App() {
                   );
                 })()}
 
-                <div className="w-full flex items-center justify-center gap-1.5 sm:gap-3.5 flex-wrap">
+                <div className="playing-actions w-full flex items-center justify-center gap-1.5 sm:gap-3.5 flex-wrap">
                   <button
                     type="button"
                     onClick={handlePlayHand}
@@ -2680,7 +2680,7 @@ export default function App() {
                     {t.playHand}
                   </button>
 
-                  <div className="balatro-panel rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 flex flex-col items-center gap-0.5 sm:gap-1">
+                  <div className="playing-sort-box balatro-panel rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 flex flex-col items-center gap-0.5 sm:gap-1">
                     <span className="text-[10px] sm:text-xs xl:text-sm font-display font-bold text-slate-200 leading-none">
                       {t.sortHand}
                     </span>
@@ -2735,7 +2735,7 @@ export default function App() {
                       audio.buttonClick();
                       setShowDeckModal(true);
                     }}
-                    className="md:hidden px-2.5 py-2 rounded-xl bg-[#222a32] border-2 border-[#4e5e6e] text-white font-mono-num font-bold text-xs balatro-btn cursor-pointer min-h-[44px] flex items-center gap-1.5"
+                    className="portrait-deck-btn md:hidden px-2.5 py-2 rounded-xl bg-[#222a32] border-2 border-[#4e5e6e] text-white font-mono-num font-bold text-xs balatro-btn cursor-pointer min-h-[44px] flex items-center gap-1.5"
                     title={t.deckPreview}
                   >
                     <div className="w-4 h-5 rounded-sm overflow-hidden shrink-0">
@@ -2748,8 +2748,8 @@ export default function App() {
                 </div>
               </div>
 
-              {/* 3D Layered Deck Pile with Card Counter Below (Tablet/Desktop) */}
-              <div className="hidden md:flex flex-col items-center gap-1.5 shrink-0">
+              {/* 3D Layered Deck Pile with Card Counter Below (Tablet/Desktop/iPhone Landscape) */}
+              <div className="landscape-deck-pile hidden md:flex flex-col items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -2787,9 +2787,9 @@ export default function App() {
             return `$${amt}`;
           };
           return (
-            <div className="flex-1 min-h-0 overflow-y-auto flex flex-col sm:flex-row items-center sm:items-end justify-start sm:justify-center gap-3 sm:gap-4 pt-1 sm:pt-2 pb-2">
+            <div className="cashout-wrap flex-1 min-h-0 overflow-y-auto flex flex-col sm:flex-row items-center sm:items-end justify-start sm:justify-center gap-3 sm:gap-4 pt-1 sm:pt-2 pb-2">
               <div className="w-full sm:flex-1 flex items-center justify-center sm:self-center">
-                <div className="w-full max-w-[540px] bg-[#222a32] border-2 border-[#4e5e6e] rounded-2xl px-3.5 py-3.5 sm:px-6 sm:py-5 shadow-[0_8px_0_rgba(0,0,0,0.5)] flex flex-col gap-2.5 sm:gap-3 animate-panel-slide-up">
+                <div className="cashout-panel w-full max-w-[540px] bg-[#222a32] border-2 border-[#4e5e6e] rounded-2xl px-3.5 py-3.5 sm:px-6 sm:py-5 shadow-[0_8px_0_rgba(0,0,0,0.5)] flex flex-col gap-2.5 sm:gap-3 animate-panel-slide-up">
                   <div className="flex justify-center">
                     <button
                       type="button"
@@ -2991,8 +2991,8 @@ export default function App() {
         {!run.openPack && run.screen === 'SHOP' && (
           <div className="flex-1 min-h-0 overflow-y-auto flex items-start md:items-center justify-center py-1">
             <div className="w-full max-w-5xl balatro-panel !border-[#fe5f55]/80 rounded-2xl p-2.5 sm:p-3 xl:p-4 flex flex-col gap-2.5 xl:gap-3.5">
-              <div className="flex flex-col md:flex-row items-stretch gap-2.5 sm:gap-3 xl:gap-4">
-                <div className="w-full md:w-44 xl:w-52 grid grid-cols-2 md:flex md:flex-col gap-2 md:gap-2.5 justify-center">
+              <div className="shop-top-row flex flex-col md:flex-row items-stretch gap-2.5 sm:gap-3 xl:gap-4">
+                <div className="shop-actions w-full md:w-44 xl:w-52 grid grid-cols-2 md:flex md:flex-col gap-2 md:gap-2.5 justify-center">
                   <button
                     type="button"
                     onClick={handleNextRoundFromShop}
@@ -3011,7 +3011,7 @@ export default function App() {
                   </button>
                 </div>
 
-                <div className="flex-1 balatro-well rounded-2xl p-2 sm:p-2.5 xl:p-3.5 flex items-center justify-around gap-2 sm:gap-3 flex-wrap min-h-[134px] sm:min-h-[172px] xl:min-h-[208px]">
+                <div className="shop-tray flex-1 balatro-well rounded-2xl p-2 sm:p-2.5 xl:p-3.5 flex items-center justify-around gap-2 sm:gap-3 flex-wrap min-h-[134px] sm:min-h-[172px] xl:min-h-[208px]">
                   {run.shopItems.map((item) => {
                     if (item.sold) {
                       return <div key={item.uid} className="hidden sm:block balatro-card-md opacity-0" />;
@@ -3084,8 +3084,8 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 xl:gap-4">
-                <div className="balatro-well rounded-2xl p-2 sm:p-2.5 xl:p-3.5 flex items-center justify-center gap-3 sm:gap-4 min-h-[126px] sm:min-h-[158px] xl:min-h-[190px] relative">
+              <div className="shop-bottom-grid grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 xl:gap-4">
+                <div className="shop-tray balatro-well rounded-2xl p-2 sm:p-2.5 xl:p-3.5 flex items-center justify-center gap-3 sm:gap-4 min-h-[126px] sm:min-h-[158px] xl:min-h-[190px] relative">
                   <div className="hidden sm:flex items-center justify-center px-2 py-5 rounded-xl bg-[#222b35] border border-amber-400/35 text-xs xl:text-sm font-display font-bold uppercase tracking-widest text-amber-300 [writing-mode:vertical-rl] rotate-180 select-none">
                     {t.vouchers}
                   </div>
@@ -3121,7 +3121,7 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="balatro-well rounded-2xl p-2 sm:p-2.5 xl:p-3.5 flex items-center justify-center gap-4 sm:gap-5 xl:gap-7 min-h-[126px] sm:min-h-[158px] xl:min-h-[190px]">
+                <div className="shop-tray balatro-well rounded-2xl p-2 sm:p-2.5 xl:p-3.5 flex items-center justify-center gap-4 sm:gap-5 xl:gap-7 min-h-[126px] sm:min-h-[158px] xl:min-h-[190px]">
                   {run.shopPacks.map((pack) => (
                     <BoosterPackView
                       key={pack.uid}
@@ -3143,7 +3143,7 @@ export default function App() {
         )}
 
         {run.openPack && (
-          <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-start sm:justify-center px-2 sm:px-4 py-2 gap-2.5 sm:gap-3.5 xl:gap-5 relative z-20">
+          <div className="pack-wrap flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-start sm:justify-center px-2 sm:px-4 py-2 gap-2.5 sm:gap-3.5 xl:gap-5 relative z-20">
             <div className="text-center">
               <h2 className="font-display font-bold text-2xl sm:text-3xl xl:text-4xl text-white drop-shadow">
                 {run.openPack.pack.size === 'Normal' ? '' : run.openPack.pack.size + ' '}
@@ -3154,7 +3154,7 @@ export default function App() {
               </p>
             </div>
 
-            <div className="w-full max-w-4xl bg-[#1a222b]/95 border-[3px] sm:border-4 border-[#3a4654] rounded-2xl p-3 sm:p-4 xl:p-6 flex items-center justify-center gap-3 sm:gap-4 xl:gap-6 flex-wrap balatro-shadow">
+            <div className="pack-grid w-full max-w-4xl bg-[#1a222b]/95 border-[3px] sm:border-4 border-[#3a4654] rounded-2xl p-3 sm:p-4 xl:p-6 flex items-center justify-center gap-3 sm:gap-4 xl:gap-6 flex-wrap balatro-shadow">
               {run.openPack.options.map((opt, optIdx) => {
                 if (opt.taken) {
                   return (

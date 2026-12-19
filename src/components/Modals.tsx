@@ -69,7 +69,7 @@ export const NewRunModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+    <div className="safe-modal fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
       <div className="w-full max-w-3xl balatro-panel rounded-2xl p-3.5 sm:p-6 flex flex-col gap-3 sm:gap-4 max-h-[92dvh] overflow-y-auto">
         <div className="flex items-center justify-between border-b border-[#4e5e6e]/60 pb-2.5 sm:pb-3">
           <h2 className="font-display font-bold text-2xl sm:text-3xl text-white balatro-text-shadow tracking-wide">
@@ -351,7 +351,7 @@ export const RunInfoModal: React.FC<{
   const boss = BOSS_BLIND_MAP[state.bossBlindId];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+    <div className="safe-modal fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
       <div className="w-full max-w-2xl bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-3.5 sm:p-5 balatro-shadow flex flex-col gap-3 sm:gap-4 max-h-[90dvh]">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
@@ -566,7 +566,7 @@ export const DeckInspectorModal: React.FC<{
   const ranks: Rank[] = [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+    <div className="safe-modal fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
       <div className="w-full max-w-3xl bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-3.5 sm:p-5 balatro-shadow flex flex-col gap-3 sm:gap-4 max-h-[90dvh]">
         <div className="flex items-center justify-between">
           <div>
@@ -723,7 +723,7 @@ export const CollectionModal: React.FC<{
   );
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+    <div className="safe-modal fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
       <div className="w-full max-w-6xl bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-3.5 sm:p-5 balatro-shadow flex flex-col gap-3 sm:gap-4 max-h-[92dvh]">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 overflow-x-auto sm:flex-wrap pb-1 sm:pb-0">
@@ -971,7 +971,7 @@ export const OptionsModal: React.FC<{
   const [confirmReset, setConfirmReset] = useState(false);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+    <div className="safe-modal fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
       <div className="w-full max-w-md bg-[#1a222b] border-4 border-[#3a4654] rounded-2xl p-4 sm:p-6 balatro-shadow flex flex-col gap-3 sm:gap-3.5 max-h-[92dvh] overflow-y-auto">
         <div className="flex items-center justify-between">
           <h2 className="font-display font-bold text-2xl text-white">{t.options}</h2>
@@ -1276,7 +1276,7 @@ export const EndScreenModal: React.FC<{
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center p-2 sm:p-3 pointer-events-none">
       <div
-        className={`pointer-events-auto w-full max-w-[660px] balatro-panel rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3 max-h-full overflow-y-auto animate-panel-slide-up ${
+        className={`end-screen-panel pointer-events-auto w-full max-w-[660px] balatro-panel rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3 max-h-full overflow-y-auto animate-panel-slide-up ${
           isVictory ? '!border-[#f5c542]' : '!border-[#fe5f55]'
         }`}
       >

@@ -157,7 +157,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     <>
       {/* COMPACT MOBILE HUD HEADER (< 1024px) */}
       <header
-        className="lg:hidden w-full shrink-0 bg-[#36414a] border-b-[3px] px-2 sm:px-3 py-1.5 sm:py-2 flex flex-col gap-1.5 z-20 shadow-[0_4px_14px_rgba(0,0,0,0.45)]"
+        className="mobile-top-hud safe-mobile-header lg:hidden w-full shrink-0 bg-[#36414a] border-b-[3px] px-2 sm:px-3 py-1.5 sm:py-2 flex flex-col gap-1.5 z-20 shadow-[0_4px_14px_rgba(0,0,0,0.45)]"
         style={{ borderBottomColor: sidebarAccentBorder }}
       >
         {/* Row 1: Screen/Blind Target + Round Score + Run Info / Options */}
@@ -336,19 +336,19 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
       {/* AUTHENTIC DESKTOP SIDEBAR (>= 1024px) */}
       <aside
-        className="hidden lg:flex w-[318px] xl:w-[338px] shrink-0 h-full bg-[#36414a] border-r-[3px] p-3 flex-col gap-2.5 z-20 shadow-[6px_0_18px_rgba(0,0,0,0.45)]"
+        className="desktop-aside safe-aside hidden lg:flex w-[318px] xl:w-[338px] shrink-0 h-full bg-[#36414a] border-r-[3px] p-3 flex-col gap-2.5 z-20 shadow-[6px_0_18px_rgba(0,0,0,0.45)]"
         style={{ borderRightColor: sidebarAccentBorder }}
       >
       {/* Blind / Shop / Blind Select Header Banner */}
       {state.screen === 'SHOP' ? (
-        <div className="rounded-xl p-2.5 bg-[#161c22] border-[3px] border-[#fe5f55]/85 balatro-shadow text-center flex flex-col items-center">
-          <div className="balatro-shop-sign w-[216px] h-[108px] xl:w-[244px] xl:h-[122px]" aria-label={t.shop} />
-          <div className="text-sm font-display font-bold text-[#fe5f55] mt-1 tracking-wide">
+        <div className="aside-shop-panel rounded-xl p-2.5 bg-[#161c22] border-[3px] border-[#fe5f55]/85 balatro-shadow text-center flex flex-col items-center">
+          <div className="aside-shop-sign balatro-shop-sign w-[216px] h-[108px] xl:w-[244px] xl:h-[122px]" aria-label={t.shop} />
+          <div className="aside-shop-sub text-sm font-display font-bold text-[#fe5f55] mt-1 tracking-wide">
             {lang === 'tr' ? 'Desteni güçlendir!' : 'Improve your run!'}
           </div>
         </div>
       ) : state.screen === 'BLIND_SELECT' ? (
-        <div className="rounded-xl py-4 px-3 bg-[#1c242c] border-[3px] border-[#3f4d5b] balatro-shadow text-center flex flex-col items-center gap-1">
+        <div className="aside-blind-select-box rounded-xl py-4 px-3 bg-[#1c242c] border-[3px] border-[#3f4d5b] balatro-shadow text-center flex flex-col items-center gap-1">
           <div className="font-display font-bold text-2xl text-white balatro-text-shadow leading-tight">
             {lang === 'tr' ? 'Sonraki Körü Seç' : 'Choose your'}
           </div>
@@ -360,7 +360,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         <div className="flex flex-col gap-1.5">
           {/* Top Blind Title Pill */}
           <div
-            className="rounded-xl py-1.5 px-3 border-2 border-black/35 shadow-[0_3px_0_rgba(0,0,0,0.45)] text-center"
+            className="aside-blind-title rounded-xl py-1.5 px-3 border-2 border-black/35 shadow-[0_3px_0_rgba(0,0,0,0.45)] text-center"
             style={{ backgroundColor: blindColor }}
           >
             <div className="font-display font-bold text-xl xl:text-[26px] text-white tracking-wide leading-tight balatro-text-shadow truncate">
@@ -370,12 +370,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
           {/* Darkened Blind Body */}
           <div
-            className="rounded-xl p-2.5 border-2 shadow-inner"
+            className="aside-blind-body rounded-xl p-2.5 border-2 shadow-inner"
             style={{ backgroundColor: blindBodyBg, borderColor: blindColor }}
           >
             {boss && (
               <p
-                className={`mb-2 text-xs leading-tight font-medium px-2 py-1 rounded bg-black/35 text-center ${
+                className={`aside-blind-boss-desc mb-2 text-xs leading-tight font-medium px-2 py-1 rounded bg-black/35 text-center ${
                   state.bossDisabledThisRound || state.jokers.some((j) => !j.debuffed && j.defId === 'chicot')
                     ? 'line-through text-slate-300/70'
                     : 'text-amber-100'
@@ -389,9 +389,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               <BlindChipSprite
                 blindIndex={state.blindIndex}
                 bossBlindId={state.bossBlindId}
-                className="w-16 h-16 xl:w-[74px] xl:h-[74px] object-contain shrink-0 animate-card-idle drop-shadow-[0_4px_4px_rgba(0,0,0,0.7)]"
+                className="aside-blind-chip w-16 h-16 xl:w-[74px] xl:h-[74px] object-contain shrink-0 animate-card-idle drop-shadow-[0_4px_4px_rgba(0,0,0,0.7)]"
               />
-              <div className="flex-1 min-w-0 bg-[#1e262c] border border-black/40 rounded-xl py-2 px-2.5 flex flex-col items-center shadow-inner">
+              <div className="aside-blind-score flex-1 min-w-0 bg-[#1e262c] border border-black/40 rounded-xl py-2 px-2.5 flex flex-col items-center shadow-inner">
                 <div className="text-xs xl:text-sm text-slate-100 font-display font-bold leading-none">
                   {t.scoreAtLeast}
                 </div>
@@ -421,13 +421,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
       {/* Round Score */}
       <div
-        className={`bg-[#222a32] border-2 border-[#161c21] rounded-xl px-2.5 py-2 flex items-center justify-between gap-2.5 transition-all ${
+        className={`aside-score-box bg-[#222a32] border-2 border-[#161c21] rounded-xl px-2.5 py-2 flex items-center justify-between gap-2.5 transition-all ${
           state.screen === 'CASH_OUT' || state.screen === 'VICTORY' ? 'mt-auto' : ''
         } ${
           isScoreCounting ? 'ring-2 ring-[#f5c542]/80' : ''
         }`}
       >
-        <div className="text-sm xl:text-base font-display font-bold text-white leading-[1.05] text-center px-1 shrink-0 balatro-text-shadow">
+        <div className="aside-score-label text-sm xl:text-base font-display font-bold text-white leading-[1.05] text-center px-1 shrink-0 balatro-text-shadow">
           {roundScoreWords.length > 1 ? (
             <>
               <div>{roundScoreWords[0]}</div>
@@ -438,13 +438,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           )}
         </div>
         <div
-          className={`flex-1 bg-[#161c21] rounded-lg px-2.5 py-1.5 flex items-center justify-center gap-2 min-w-0 shadow-inner transition-transform ${
+          className={`aside-score-inner flex-1 bg-[#161c21] rounded-lg px-2.5 py-1.5 flex items-center justify-center gap-2 min-w-0 shadow-inner transition-transform ${
             isScoreCounting ? 'scale-[1.03]' : ''
           }`}
         >
           <PokerChipGlyph className="w-6 h-6" variant="white" />
           <span
-            className={`font-mono-num font-extrabold text-2xl xl:text-[28px] balatro-text-shadow truncate leading-none ${
+            className={`aside-score-num font-mono-num font-extrabold text-2xl xl:text-[28px] balatro-text-shadow truncate leading-none ${
               isScoreCounting
                 ? 'text-[#fef08a]'
                 : state.screen === 'PLAYING' && animatedRoundScore >= state.targetScore
@@ -458,8 +458,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       </div>
 
       {/* Chips x Mult Hand Evaluator with Score Flames */}
-      <div className="relative bg-[#222a32] border-2 border-[#161c21] rounded-xl p-2.5">
-        <div className="flex items-baseline justify-center gap-1.5 mb-2 min-h-[32px] relative z-10 px-0.5">
+      <div className="aside-eval-box relative bg-[#222a32] border-2 border-[#161c21] rounded-xl p-2.5">
+        <div className="aside-eval-header flex items-baseline justify-center gap-1.5 mb-2 min-h-[32px] relative z-10 px-0.5">
           {scoreSlam !== null ? (
             <div className="flex items-center gap-2 animate-count-bump">
               <span className="font-mono-num font-extrabold text-2xl xl:text-[28px] text-[#f5c542] balatro-text-shadow truncate leading-none">
@@ -510,7 +510,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             )}
             <div
               key={displayChips > 0 ? `ch_${displayChips}` : 'ch_idle'}
-              className={`relative bg-[#009dff] rounded-lg py-2 xl:py-2.5 px-3 text-right font-mono-num font-extrabold text-2xl xl:text-[32px] text-white shadow-[0_5px_0_#005b99] balatro-text-shadow truncate leading-none ${
+              className={`aside-eval-num relative bg-[#009dff] rounded-lg py-2 xl:py-2.5 px-3 text-right font-mono-num font-extrabold text-2xl xl:text-[32px] text-white shadow-[0_5px_0_#005b99] balatro-text-shadow truncate leading-none ${
                 isScoring || displayChips > 0 ? 'animate-count-bump' : ''
               }`}
             >
@@ -518,7 +518,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             </div>
           </div>
 
-          <span className="font-display font-extrabold text-2xl xl:text-3xl text-[#fe5f55] px-0.5 balatro-text-shadow leading-none">
+          <span className="aside-eval-x font-display font-extrabold text-2xl xl:text-3xl text-[#fe5f55] px-0.5 balatro-text-shadow leading-none">
             X
           </span>
 
@@ -532,7 +532,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             )}
             <div
               key={displayMult > 0 ? `mu_${displayMult}` : 'mu_idle'}
-              className={`relative bg-[#fe5f55] rounded-lg py-2 xl:py-2.5 px-3 text-left font-mono-num font-extrabold text-2xl xl:text-[32px] text-white shadow-[0_5px_0_#a32821] balatro-text-shadow truncate leading-none ${
+              className={`aside-eval-num relative bg-[#fe5f55] rounded-lg py-2 xl:py-2.5 px-3 text-left font-mono-num font-extrabold text-2xl xl:text-[32px] text-white shadow-[0_5px_0_#a32821] balatro-text-shadow truncate leading-none ${
                 isScoring || displayMult > 0 ? 'animate-count-bump' : ''
               }`}
             >
@@ -550,16 +550,16 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
       {/* Authentic Balatro Bottom 2-Column HUD Grid */}
       <div
-        className={`grid grid-cols-[96px_1fr] xl:grid-cols-[106px_1fr] gap-2.5 items-stretch ${
+        className={`aside-bottom-grid grid grid-cols-[96px_1fr] xl:grid-cols-[106px_1fr] gap-2.5 items-stretch ${
           state.screen === 'CASH_OUT' || state.screen === 'VICTORY' ? '' : 'mt-auto'
         }`}
       >
         {/* Left column: Run Info + Options (exact 2-button Balatro symmetry) */}
-        <div className="flex flex-col gap-2.5">
+        <div className="aside-btn-col flex flex-col gap-2.5">
           <button
             type="button"
             onClick={onOpenRunInfo}
-            className="flex-1 py-3 px-2 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-lg xl:text-xl tracking-wide balatro-btn shadow-[0_5px_0_#a32821] cursor-pointer leading-[1.08] flex flex-col items-center justify-center balatro-text-shadow"
+            className="aside-btn flex-1 py-3 px-2 rounded-xl bg-[#fe5f55] text-white font-display font-bold text-lg xl:text-xl tracking-wide balatro-btn shadow-[0_5px_0_#a32821] cursor-pointer leading-[1.08] flex flex-col items-center justify-center balatro-text-shadow"
           >
             {t.runInfo.includes(' ') ? (
               t.runInfo.split(' ').map((w, idx) => <span key={idx}>{w}</span>)
@@ -570,57 +570,57 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <button
             type="button"
             onClick={onOpenOptions}
-            className="flex-1 py-3 px-2 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-lg xl:text-xl tracking-wide balatro-btn shadow-[0_5px_0_#a86505] cursor-pointer leading-tight flex items-center justify-center"
+            className="aside-btn flex-1 py-3 px-2 rounded-xl bg-[#f59e0b] text-white balatro-text-shadow font-display font-bold text-lg xl:text-xl tracking-wide balatro-btn shadow-[0_5px_0_#a86505] cursor-pointer leading-tight flex items-center justify-center"
           >
             {t.options}
           </button>
         </div>
 
         {/* Right column: Hands/Discards, Money, Ante/Round */}
-        <div className="flex flex-col gap-2">
-          <div className="grid grid-cols-2 gap-2">
-            <div className="bg-[#222a32] border-2 border-[#161c21] rounded-xl p-1.5 text-center flex flex-col justify-between">
-              <div className="text-xs xl:text-sm font-display font-bold text-white leading-tight balatro-text-shadow">
+        <div className="aside-stat-col flex flex-col gap-2">
+          <div className="aside-stat-row grid grid-cols-2 gap-2">
+            <div className="aside-stat-card bg-[#222a32] border-2 border-[#161c21] rounded-xl p-1.5 text-center flex flex-col justify-between">
+              <div className="aside-stat-label text-xs xl:text-sm font-display font-bold text-white leading-tight balatro-text-shadow truncate">
                 {t.hands}
               </div>
-              <div className="bg-[#161c21] rounded-lg py-1 mt-1 font-mono-num font-extrabold text-2xl xl:text-[28px] text-[#009dff] leading-none shadow-inner">
+              <div className="aside-stat-val bg-[#161c21] rounded-lg py-1 mt-1 font-mono-num font-extrabold text-2xl xl:text-[28px] text-[#009dff] leading-none shadow-inner">
                 {state.handsLeft}
               </div>
             </div>
-            <div className="bg-[#222a32] border-2 border-[#161c21] rounded-xl p-1.5 text-center flex flex-col justify-between">
-              <div className="text-xs xl:text-sm font-display font-bold text-white leading-tight balatro-text-shadow">
+            <div className="aside-stat-card bg-[#222a32] border-2 border-[#161c21] rounded-xl p-1.5 text-center flex flex-col justify-between">
+              <div className="aside-stat-label text-xs xl:text-sm font-display font-bold text-white leading-tight balatro-text-shadow truncate">
                 {t.discards}
               </div>
-              <div className="bg-[#161c21] rounded-lg py-1 mt-1 font-mono-num font-extrabold text-2xl xl:text-[28px] text-[#fe5f55] leading-none shadow-inner">
+              <div className="aside-stat-val bg-[#161c21] rounded-lg py-1 mt-1 font-mono-num font-extrabold text-2xl xl:text-[28px] text-[#fe5f55] leading-none shadow-inner">
                 {state.discardsLeft}
               </div>
             </div>
           </div>
 
-          <div className="bg-[#222a32] border-2 border-[#161c21] rounded-xl p-1.5 text-center">
-            <div className="bg-[#161c21] rounded-lg py-1.5 px-2 font-mono-num font-extrabold text-3xl xl:text-[36px] text-[#f5c542] leading-none balatro-text-shadow shadow-inner">
+          <div className="aside-stat-card bg-[#222a32] border-2 border-[#161c21] rounded-xl p-1.5 text-center">
+            <div className="aside-money-val bg-[#161c21] rounded-lg py-1.5 px-2 font-mono-num font-extrabold text-3xl xl:text-[36px] text-[#f5c542] leading-none balatro-text-shadow shadow-inner">
               ${state.money}
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <div className="bg-[#222a32] border-2 border-[#161c21] rounded-xl p-1.5 text-center flex flex-col justify-between">
+          <div className="aside-stat-row grid grid-cols-2 gap-2">
+            <div className="aside-stat-card bg-[#222a32] border-2 border-[#161c21] rounded-xl p-1.5 text-center flex flex-col justify-between">
               <div
-                className="text-xs xl:text-sm font-display font-bold text-white leading-tight balatro-text-shadow"
+                className="aside-stat-label text-xs xl:text-sm font-display font-bold text-white leading-tight balatro-text-shadow truncate"
                 title={state.stakeId}
               >
                 {t.ante}
               </div>
-              <div className="bg-[#161c21] rounded-lg py-1 mt-1 font-mono-num font-extrabold text-xl xl:text-2xl text-[#f59e0b] leading-none shadow-inner">
+              <div className="aside-ante-val bg-[#161c21] rounded-lg py-1 mt-1 font-mono-num font-extrabold text-xl xl:text-2xl text-[#f59e0b] leading-none shadow-inner">
                 {state.ante}
-                <span className="text-sm text-white/95 ml-0.5">/ 8</span>
+                <span className="text-sm text-white/95 ml-0.5">/8</span>
               </div>
             </div>
-            <div className="bg-[#222a32] border-2 border-[#161c21] rounded-xl p-1.5 text-center flex flex-col justify-between">
-              <div className="text-xs xl:text-sm font-display font-bold text-white leading-tight balatro-text-shadow">
+            <div className="aside-stat-card bg-[#222a32] border-2 border-[#161c21] rounded-xl p-1.5 text-center flex flex-col justify-between">
+              <div className="aside-stat-label text-xs xl:text-sm font-display font-bold text-white leading-tight balatro-text-shadow truncate">
                 {t.round}
               </div>
-              <div className="bg-[#161c21] rounded-lg py-1 mt-1 font-mono-num font-extrabold text-xl xl:text-2xl text-[#f59e0b] leading-none shadow-inner">
+              <div className="aside-ante-val bg-[#161c21] rounded-lg py-1 mt-1 font-mono-num font-extrabold text-xl xl:text-2xl text-[#f59e0b] leading-none shadow-inner">
                 {state.round}
               </div>
             </div>

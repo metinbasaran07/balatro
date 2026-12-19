@@ -2248,6 +2248,12 @@ export default function App() {
       />
 
       <main
+        onClick={(e) => {
+          if (e.target === e.currentTarget && (selectedJokerUid || selectedConsumableUid)) {
+            setSelectedJokerUid(null);
+            setSelectedConsumableUid(null);
+          }
+        }}
         onContextMenu={(e) => {
           if (run.screen === 'PLAYING' && selectedCardIds.length > 0 && !isScoring && !run.openPack) {
             e.preventDefault();
@@ -2263,20 +2269,28 @@ export default function App() {
         )}
 
         {/* TOP BAR: Authentic Balatro Translucent Joker & Consumable Trays */}
-        <div className="flex items-start justify-between gap-2 sm:gap-4 relative z-40 shrink-0">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget && (selectedJokerUid || selectedConsumableUid)) {
+              setSelectedJokerUid(null);
+              setSelectedConsumableUid(null);
+            }
+          }}
+          className="flex items-start justify-between gap-1.5 sm:gap-4 relative z-40 shrink-0"
+        >
           <div className="flex-1 flex flex-col items-stretch min-w-0">
-            <div className="tray-jokers bg-black/28 rounded-xl sm:rounded-2xl px-2 sm:px-3.5 py-1.5 sm:py-2 min-h-[82px] sm:min-h-[112px] lg:min-h-[128px] xl:min-h-[158px] flex items-center">
+            <div className="tray-jokers bg-black/28 rounded-xl sm:rounded-2xl px-1.5 sm:px-3.5 py-1.5 sm:py-2 min-h-[82px] sm:min-h-[112px] lg:min-h-[128px] xl:min-h-[158px] flex items-center">
               <div
                 className={`flex items-center w-full ${
                   run.jokers.length > 8
-                    ? '-space-x-9 sm:-space-x-12'
+                    ? '-space-x-10 sm:-space-x-12'
                     : run.jokers.length > 6
-                      ? '-space-x-7 sm:-space-x-8'
+                      ? '-space-x-8 sm:-space-x-8'
                       : run.jokers.length > 4
-                        ? '-space-x-4 sm:-space-x-2 lg:-space-x-4'
+                        ? '-space-x-5 sm:-space-x-3 lg:-space-x-4'
                         : run.jokers.length > 3
-                          ? '-space-x-2 sm:gap-3'
-                          : 'gap-1.5 sm:gap-3'
+                          ? '-space-x-3 sm:gap-3'
+                          : 'gap-1 sm:gap-3'
                 }`}
               >
                 {run.jokers.map((j, jIdx) => (
@@ -2285,16 +2299,27 @@ export default function App() {
                     joker={j}
                     lang={lang}
                     runState={run}
-                    tooltipAlign={jIdx === 0 ? 'left' : 'center'}
+                    tooltipAlign={
+                      jIdx === 0
+                        ? 'left'
+                        : jIdx === run.jokers.length - 1 && run.consumables.length === 0
+                          ? 'right'
+                          : 'center'
+                    }
                     sellValue={getJokerSellValue(j)}
                     selected={selectedJokerUid === j.uid}
-                    onSelect={() =>
-                      !isScoring &&
-                      !isLossSettling &&
-                      run.screen !== 'GAME_OVER' &&
-                      run.screen !== 'VICTORY' &&
-                      setSelectedJokerUid((prev) => (prev === j.uid ? null : j.uid))
-                    }
+                    onSelect={() => {
+                      if (
+                        isScoring ||
+                        isLossSettling ||
+                        run.screen === 'GAME_OVER' ||
+                        run.screen === 'VICTORY'
+                      ) {
+                        return;
+                      }
+                      setSelectedConsumableUid(null);
+                      setSelectedJokerUid((prev) => (prev === j.uid ? null : j.uid));
+                    }}
                     onSell={() => handleSellJoker(j.uid)}
                     onMoveLeft={() => handleMoveJoker(j.uid, -1)}
                     onMoveRight={() => handleMoveJoker(j.uid, 1)}
@@ -2335,14 +2360,14 @@ export default function App() {
           </div>
 
           <div className="flex flex-col items-end shrink-0">
-            <div className="tray-consumables bg-black/28 rounded-xl sm:rounded-2xl px-2 sm:px-3.5 py-1.5 sm:py-2 min-h-[82px] sm:min-h-[112px] lg:min-h-[128px] xl:min-h-[158px] min-w-[74px] sm:min-w-[160px] lg:min-w-[206px] xl:min-w-[240px] flex items-center justify-center">
+            <div className="tray-consumables bg-black/28 rounded-xl sm:rounded-2xl px-1.5 sm:px-3.5 py-1.5 sm:py-2 min-h-[82px] sm:min-h-[112px] lg:min-h-[128px] xl:min-h-[158px] min-w-[68px] sm:min-w-[152px] lg:min-w-[206px] xl:min-w-[240px] flex items-center justify-center">
               <div
                 className={`flex items-center ${
                   run.consumables.length > 2
-                    ? '-space-x-5 sm:-space-x-6'
+                    ? '-space-x-6 sm:-space-x-6'
                     : run.consumables.length === 2
-                      ? '-space-x-3 sm:gap-2.5'
-                      : 'gap-1.5 sm:gap-2.5'
+                      ? '-space-x-4 sm:gap-2.5'
+                      : 'gap-1 sm:gap-2.5'
                 }`}
               >
                 {run.consumables.map((c) => (
@@ -2352,13 +2377,18 @@ export default function App() {
                     lang={lang}
                     tooltipAlign="right"
                     selected={selectedConsumableUid === c.uid}
-                    onSelect={() =>
-                      !isScoring &&
-                      !isLossSettling &&
-                      run.screen !== 'GAME_OVER' &&
-                      run.screen !== 'VICTORY' &&
-                      setSelectedConsumableUid((prev) => (prev === c.uid ? null : c.uid))
-                    }
+                    onSelect={() => {
+                      if (
+                        isScoring ||
+                        isLossSettling ||
+                        run.screen === 'GAME_OVER' ||
+                        run.screen === 'VICTORY'
+                      ) {
+                        return;
+                      }
+                      setSelectedJokerUid(null);
+                      setSelectedConsumableUid((prev) => (prev === c.uid ? null : c.uid));
+                    }}
                     onUse={() => handleUseConsumable(c.uid)}
                     onSell={() => handleSellConsumable(c.uid)}
                     sellValue={getConsumableSellValue(c)}
@@ -2381,10 +2411,18 @@ export default function App() {
         </div>
 
         {/* CENTER WORKSPACE */}
-        <div className="flex-1 flex flex-col justify-between min-h-0 relative">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget && (selectedJokerUid || selectedConsumableUid)) {
+              setSelectedJokerUid(null);
+              setSelectedConsumableUid(null);
+            }
+          }}
+          className="flex-1 flex flex-col justify-between min-h-0 relative"
+        >
           {!run.openPack && run.screen === 'BLIND_SELECT' && (
-          <div className="flex-1 min-h-0 overflow-y-auto flex items-start md:items-center justify-center py-1 sm:py-2 px-0.5">
-            <div className="blind-select-grid w-full max-w-5xl bg-[#222a33]/85 border-[3px] sm:border-4 border-[#3a4754] rounded-2xl p-2.5 sm:p-4 balatro-shadow grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 items-stretch">
+          <div className="flex-1 min-h-0 overflow-y-auto flex items-start justify-center py-1 sm:py-2 px-0.5">
+            <div className="blind-select-grid my-auto w-full max-w-5xl bg-[#222a33]/85 border-[3px] sm:border-4 border-[#3a4754] rounded-2xl p-2.5 sm:p-4 balatro-shadow grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 items-stretch">
               {([0, 1, 2] as const).map((idx) => {
                 const isCurrent = run.blindIndex === idx;
                 const isSkipped = (run.skippedBlindsThisAnte ?? []).includes(idx);
@@ -2537,7 +2575,15 @@ export default function App() {
 
         {!run.openPack && (run.screen === 'PLAYING' || run.screen === 'GAME_OVER') && (
           <>
-            <div className="flex-1 min-h-0 flex items-center justify-center relative">
+            <div
+              onClick={(e) => {
+                if (e.target === e.currentTarget && (selectedJokerUid || selectedConsumableUid)) {
+                  setSelectedJokerUid(null);
+                  setSelectedConsumableUid(null);
+                }
+              }}
+              className="flex-1 min-h-0 flex items-center justify-center relative"
+            >
               {scoreSlam !== null && (
                 <div className="absolute z-40 pointer-events-none font-display font-extrabold text-3xl sm:text-5xl text-[#f5c542] drop-shadow-[0_6px_0_rgba(0,0,0,0.75)] animate-score-slam">
                   +{formatBalatroNumber(scoreSlam)}
@@ -2617,7 +2663,7 @@ export default function App() {
                   const handLocked = isScoring || isLossSettling || run.screen !== 'PLAYING';
                   return (
                     <>
-                      <div className={`hand-fan flex items-center justify-center ${spacingClass} px-1 sm:px-2 pt-3 sm:pt-4 pb-1 min-h-[104px] sm:min-h-[136px] lg:min-h-[146px] xl:min-h-[172px] w-full`}>
+                      <div className={`hand-fan flex items-center justify-center ${spacingClass} px-2 sm:px-3 pt-5 sm:pt-6 pb-1 min-h-[104px] sm:min-h-[136px] lg:min-h-[146px] xl:min-h-[172px] w-full`}>
                         {visibleHand.map((card, i) => {
                           const norm = i - mid;
                           const fanAngle = n > 1 ? Number((norm * Math.min(2.0, 10 / n)).toFixed(2)) : 0;
@@ -2749,7 +2795,7 @@ export default function App() {
               </div>
 
               {/* 3D Layered Deck Pile with Card Counter Below (Tablet/Desktop/iPhone Landscape) */}
-              <div className="landscape-deck-pile hidden md:flex flex-col items-center gap-1.5 shrink-0">
+              <div className="landscape-deck-pile hidden md:flex flex-col items-center gap-1.5 shrink-0 pr-2 pb-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -2787,8 +2833,8 @@ export default function App() {
             return `$${amt}`;
           };
           return (
-            <div className="cashout-wrap flex-1 min-h-0 overflow-y-auto flex flex-col sm:flex-row items-center sm:items-end justify-start sm:justify-center gap-3 sm:gap-4 pt-1 sm:pt-2 pb-2">
-              <div className="w-full sm:flex-1 flex items-center justify-center sm:self-center">
+            <div className="cashout-wrap flex-1 min-h-0 overflow-y-auto flex flex-col sm:flex-row items-center sm:items-end justify-start sm:justify-center gap-3 sm:gap-4 pt-1 sm:pt-2 pb-2 px-1">
+              <div className="my-auto w-full sm:flex-1 flex items-center justify-center">
                 <div className="cashout-panel w-full max-w-[540px] bg-[#222a32] border-2 border-[#4e5e6e] rounded-2xl px-3.5 py-3.5 sm:px-6 sm:py-5 shadow-[0_8px_0_rgba(0,0,0,0.5)] flex flex-col gap-2.5 sm:gap-3 animate-panel-slide-up">
                   <div className="flex justify-center">
                     <button
@@ -2989,8 +3035,8 @@ export default function App() {
         })()}
 
         {!run.openPack && run.screen === 'SHOP' && (
-          <div className="flex-1 min-h-0 overflow-y-auto flex items-start md:items-center justify-center py-1">
-            <div className="w-full max-w-5xl balatro-panel !border-[#fe5f55]/80 rounded-2xl p-2.5 sm:p-3 xl:p-4 flex flex-col gap-2.5 xl:gap-3.5">
+          <div className="flex-1 min-h-0 overflow-y-auto flex items-start justify-center py-1 px-0.5">
+            <div className="my-auto w-full max-w-5xl balatro-panel !border-[#fe5f55]/80 rounded-2xl p-2.5 sm:p-3 xl:p-4 flex flex-col gap-2.5 xl:gap-3.5">
               <div className="shop-top-row flex flex-col md:flex-row items-stretch gap-2.5 sm:gap-3 xl:gap-4">
                 <div className="shop-actions w-full md:w-44 xl:w-52 grid grid-cols-2 md:flex md:flex-col gap-2 md:gap-2.5 justify-center">
                   <button
@@ -3143,8 +3189,8 @@ export default function App() {
         )}
 
         {run.openPack && (
-          <div className="pack-wrap flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-start sm:justify-center px-2 sm:px-4 py-2 gap-2.5 sm:gap-3.5 xl:gap-5 relative z-20">
-            <div className="text-center">
+          <div className="pack-wrap flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-start px-2 sm:px-4 py-2 gap-2.5 sm:gap-3.5 xl:gap-5 relative z-20">
+            <div className="text-center mt-auto">
               <h2 className="font-display font-bold text-2xl sm:text-3xl xl:text-4xl text-white drop-shadow">
                 {run.openPack.pack.size === 'Normal' ? '' : run.openPack.pack.size + ' '}
                 {run.openPack.pack.kind} Pack
@@ -3222,7 +3268,7 @@ export default function App() {
               type="button"
               disabled={isPackClosing}
               onClick={handleSkipPack}
-              className="px-8 sm:px-10 py-2.5 sm:py-3 rounded-xl bg-[#fe5f55] disabled:bg-slate-600 text-white font-display font-bold text-base sm:text-lg xl:text-xl uppercase balatro-btn shadow-[0_5px_0_#a32821] cursor-pointer min-h-[44px]"
+              className="mb-auto px-8 sm:px-10 py-2.5 sm:py-3 rounded-xl bg-[#fe5f55] disabled:bg-slate-600 text-white font-display font-bold text-base sm:text-lg xl:text-xl uppercase balatro-btn shadow-[0_5px_0_#a32821] cursor-pointer min-h-[44px]"
             >
               {t.skipPack}
             </button>

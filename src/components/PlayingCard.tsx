@@ -215,6 +215,15 @@ export const PlayingCardView: React.FC<PlayingCardProps> = ({
   const [backErr, setBackErr] = useState(false);
   const [hovered, setHovered] = useState(false);
   const anchorRef = useRef<HTMLDivElement>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef(false);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
 
   // Authentic Balatro 71:95 card aspect ratio
   const sizeClasses =
@@ -315,7 +324,29 @@ export const PlayingCardView: React.FC<PlayingCardProps> = ({
       <button
         key={isScoringTrigger && triggerKey !== undefined ? `pop_${triggerKey}` : undefined}
         type="button"
-        onClick={onClick}
+        onPointerDown={(e) => {
+          if (e.pointerType !== 'touch' || card.faceDown || size === 'sm') return;
+          longPressTriggeredRef.current = false;
+          clearLongPress();
+          longPressTimerRef.current = window.setTimeout(() => {
+            longPressTriggeredRef.current = true;
+            setHovered(true);
+          }, 320);
+        }}
+        onPointerUp={() => clearLongPress()}
+        onPointerCancel={() => clearLongPress()}
+        onPointerMove={() => clearLongPress()}
+        onClick={() => {
+          if (longPressTriggeredRef.current) {
+            longPressTriggeredRef.current = false;
+            return;
+          }
+          if (onClick) {
+            onClick();
+          } else if (!card.faceDown && size !== 'sm') {
+            setHovered((v) => !v);
+          }
+        }}
         onMouseMove={handleCardTiltMove}
         onMouseLeave={handleCardTiltLeave}
         className={`relative ${sizeClasses} bg-transparent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5c542] balatro-tilt transition-transform duration-150 ${

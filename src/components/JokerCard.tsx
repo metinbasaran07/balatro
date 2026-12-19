@@ -311,6 +311,14 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
   const hasExtraModifiers =
     !isFaceDown &&
     Boolean(edInfo || joker.eternal || joker.perishableRoundsLeft !== undefined || joker.rental);
+  const hasActionBar = selected && Boolean(onSell || onMoveLeft || onMoveRight);
+  const showTooltip = hovered || selected;
+  const actionAlignClass =
+    tooltipAlign === 'left'
+      ? 'left-0'
+      : tooltipAlign === 'right'
+        ? 'right-0'
+        : 'left-1/2 -translate-x-1/2';
 
   return (
     <div
@@ -383,7 +391,7 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
             {joker.perishableRoundsLeft !== undefined && (
               <div className="relative" title={`Perishable (${joker.perishableRoundsLeft})`}>
                 <PerishableStickerSprite className="w-5 h-5 object-contain drop-shadow" />
-                <span className="absolute -bottom-1 -right-1 px-1 rounded bg-black/85 text-xs font-mono-num font-bold text-cyan-300 leading-none">
+                <span className="absolute bottom-0 right-0 px-0.5 rounded bg-black/90 text-[10px] font-mono-num font-bold text-cyan-300 leading-none">
                   {joker.perishableRoundsLeft}
                 </span>
               </div>
@@ -414,9 +422,10 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
       {/* Authentic Balatro Hover Tooltip (viewport-safe, side-by-side multi-modifier boxes) */}
       <CardTooltipPortal
         anchorRef={anchorRef}
-        visible={hovered}
+        visible={showTooltip}
         preferredSide={tooltipSide}
         preferredAlign={tooltipAlign}
+        gap={hasActionBar ? 54 : 10}
         onDismiss={() => setHovered(false)}
       >
         {isFaceDown ? (
@@ -537,13 +546,13 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
       </CardTooltipPortal>
 
       {/* Action tabs when selected */}
-      {selected && (onSell || onMoveLeft || onMoveRight) && (
-        <div className="absolute -bottom-11 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1 sm:gap-1.5">
+      {hasActionBar && (
+        <div className={`absolute -bottom-11 ${actionAlignClass} z-50 flex items-center gap-1 sm:gap-1.5 whitespace-nowrap`}>
           {onMoveLeft && (
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onMoveLeft(); }}
-              className="px-2 sm:px-2.5 py-1.5 rounded-lg bg-[#3b4754] hover:bg-[#4c5b6b] text-white text-xs sm:text-sm font-bold balatro-btn cursor-pointer"
+              className="px-2 sm:px-2.5 py-1.5 min-h-[34px] rounded-lg bg-[#3b4754] hover:bg-[#4c5b6b] text-white text-xs sm:text-sm font-bold balatro-btn cursor-pointer"
               title="Move Left"
             >
               ◀
@@ -553,7 +562,7 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onSell(); }}
-              className="px-2.5 sm:px-4 py-1.5 rounded-lg bg-[#22c55e] text-[#052e16] font-display font-bold text-xs sm:text-sm xl:text-base uppercase whitespace-nowrap balatro-btn shadow-[0_4px_0_#15803d] cursor-pointer"
+              className="px-2.5 sm:px-4 py-1.5 min-h-[34px] rounded-lg bg-[#22c55e] text-[#052e16] font-display font-bold text-xs sm:text-sm xl:text-base uppercase whitespace-nowrap balatro-btn shadow-[0_4px_0_#15803d] cursor-pointer"
             >
               {lang === 'tr' ? `SAT $${sellValue}` : `SELL $${sellValue}`}
             </button>
@@ -562,20 +571,12 @@ export const JokerCardView: React.FC<JokerCardViewProps> = ({
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onMoveRight(); }}
-              className="px-2 sm:px-2.5 py-1.5 rounded-lg bg-[#3b4754] hover:bg-[#4c5b6b] text-white text-xs sm:text-sm font-bold balatro-btn cursor-pointer"
+              className="px-2 sm:px-2.5 py-1.5 min-h-[34px] rounded-lg bg-[#3b4754] hover:bg-[#4c5b6b] text-white text-xs sm:text-sm font-bold balatro-btn cursor-pointer"
               title="Move Right"
             >
               ▶
             </button>
           )}
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); setHovered((v) => !v); }}
-            className="lg:hidden px-2 py-1.5 rounded-lg bg-[#009dff] text-white text-xs font-display font-bold balatro-btn cursor-pointer"
-            aria-label="Info"
-          >
-            ?
-          </button>
         </div>
       )}
     </div>
@@ -628,6 +629,14 @@ export const ConsumableCardView: React.FC<ConsumableCardViewProps> = ({
   const kindColor =
     def.kind === 'tarot' ? '#9333ea' : def.kind === 'planet' ? '#0ea5e9' : '#3b82f6';
   const edInfo = item.edition !== 'base' ? EDITION_TOOLTIP_INFO[item.edition] : null;
+  const hasActionBar = selected && Boolean(onUse || onSell);
+  const showTooltip = hovered || selected;
+  const actionAlignClass =
+    tooltipAlign === 'left'
+      ? 'left-0'
+      : tooltipAlign === 'right'
+        ? 'right-0'
+        : 'left-1/2 -translate-x-1/2';
 
   return (
     <div
@@ -671,9 +680,10 @@ export const ConsumableCardView: React.FC<ConsumableCardViewProps> = ({
       {/* Authentic Balatro Hover Tooltip (viewport-safe, side-by-side edition box) */}
       <CardTooltipPortal
         anchorRef={anchorRef}
-        visible={hovered}
+        visible={showTooltip}
         preferredSide={tooltipSide}
         preferredAlign={tooltipAlign}
+        gap={hasActionBar ? 54 : 10}
         onDismiss={() => setHovered(false)}
       >
         <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-1.5 sm:gap-2 max-w-[calc(100vw-16px)]">
@@ -718,13 +728,13 @@ export const ConsumableCardView: React.FC<ConsumableCardViewProps> = ({
         </div>
       </CardTooltipPortal>
 
-      {selected && (onUse || onSell) && (
-        <div className="absolute -bottom-11 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1 sm:gap-1.5">
+      {hasActionBar && (
+        <div className={`absolute -bottom-11 ${actionAlignClass} z-50 flex items-center gap-1 sm:gap-1.5 whitespace-nowrap`}>
           {onUse && (
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onUse(); }}
-              className="px-2.5 sm:px-4 py-1.5 rounded-lg bg-[#fe5f55] text-white font-display font-bold text-xs sm:text-sm xl:text-base uppercase whitespace-nowrap balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer"
+              className="px-2.5 sm:px-4 py-1.5 min-h-[34px] rounded-lg bg-[#fe5f55] text-white font-display font-bold text-xs sm:text-sm xl:text-base uppercase whitespace-nowrap balatro-btn shadow-[0_4px_0_#a32821] cursor-pointer"
             >
               {lang === 'tr' ? 'KULLAN' : 'USE'}
             </button>
@@ -733,19 +743,11 @@ export const ConsumableCardView: React.FC<ConsumableCardViewProps> = ({
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onSell(); }}
-              className="px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-[#22c55e] text-[#052e16] font-display font-bold text-xs sm:text-sm xl:text-base whitespace-nowrap balatro-btn shadow-[0_4px_0_#15803d] cursor-pointer"
+              className="px-2.5 sm:px-3.5 py-1.5 min-h-[34px] rounded-lg bg-[#22c55e] text-[#052e16] font-display font-bold text-xs sm:text-sm xl:text-base whitespace-nowrap balatro-btn shadow-[0_4px_0_#15803d] cursor-pointer"
             >
               ${sellValue}
             </button>
           )}
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); setHovered((v) => !v); }}
-            className="lg:hidden px-2 py-1.5 rounded-lg bg-[#009dff] text-white text-xs font-display font-bold balatro-btn cursor-pointer"
-            aria-label="Info"
-          >
-            ?
-          </button>
         </div>
       )}
     </div>
@@ -896,6 +898,11 @@ export const BoosterPackView: React.FC<{
               {label}
             </div>
           </div>
+        )}
+        {!hidePrice && (
+          <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/80 border border-white/25 text-[9px] font-mono-num font-bold text-amber-300 leading-tight pointer-events-none">
+            {pack.picks}/{pack.choices}
+          </span>
         )}
       </button>
 

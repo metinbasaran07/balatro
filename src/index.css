@@ -13,6 +13,10 @@
     --font-display: 'm6x11plus', 'Pixelify Sans', sans-serif;
     --font-body: 'm6x11plus', 'Pixelify Sans', 'Plus Jakarta Sans', sans-serif;
     --font-mono: 'm6x11plus', 'Pixelify Sans', monospace;
+    --sat: env(safe-area-inset-top, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px);
+    --sar: env(safe-area-inset-right, 0px);
   }
 
   html,
@@ -174,7 +178,7 @@
 
   .desktop-aside {
     display: flex !important;
-    width: calc(176px + env(safe-area-inset-left)) !important;
+    width: calc(188px + env(safe-area-inset-left)) !important;
     padding-top: max(6px, env(safe-area-inset-top)) !important;
     padding-bottom: max(6px, env(safe-area-inset-bottom)) !important;
     padding-left: max(8px, env(safe-area-inset-left)) !important;
@@ -191,7 +195,7 @@
     padding-top: max(6px, env(safe-area-inset-top)) !important;
     padding-bottom: max(6px, env(safe-area-inset-bottom)) !important;
     padding-left: 8px !important;
-    padding-right: max(10px, env(safe-area-inset-right)) !important;
+    padding-right: max(14px, env(safe-area-inset-right)) !important;
   }
 
   .aside-shop-panel {
@@ -320,7 +324,7 @@
   }
 
   .aside-bottom-grid {
-    grid-template-columns: 58px 1fr !important;
+    grid-template-columns: 56px 1fr !important;
     gap: 5px !important;
   }
 
@@ -426,8 +430,8 @@
 
   .hand-fan {
     min-height: 82px !important;
-    padding-top: 8px !important;
-    padding-bottom: 2px !important;
+    padding-top: 18px !important;
+    padding-bottom: 4px !important;
   }
 
   .playing-actions {
@@ -436,7 +440,7 @@
   }
 
   .playing-actions > button {
-    min-width: 78px !important;
+    min-width: 74px !important;
     min-height: 36px !important;
     padding: 5px 10px !important;
     font-size: 12px !important;
@@ -465,7 +469,8 @@
 
   .landscape-deck-pile {
     display: flex !important;
-    padding-bottom: 2px;
+    padding-bottom: 4px;
+    padding-right: 8px;
   }
 
   .blind-select-grid {
@@ -515,11 +520,11 @@
 
   .shop-top-row {
     flex-direction: row !important;
-    gap: 8px !important;
+    gap: 6px !important;
   }
 
   .shop-actions {
-    width: 116px !important;
+    width: 112px !important;
     display: flex !important;
     flex-direction: column !important;
     gap: 6px !important;
@@ -532,13 +537,19 @@
   }
 
   .shop-tray {
-    min-height: 102px !important;
-    padding: 6px 8px !important;
+    min-height: 92px !important;
+    padding: 5px 8px !important;
+  }
+
+  .shop-tray button {
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+    font-size: 12px !important;
   }
 
   .shop-bottom-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 8px !important;
+    gap: 6px !important;
   }
 
   .cashout-wrap {
@@ -551,21 +562,21 @@
   }
 
   .cashout-panel {
-    padding: 10px 14px !important;
-    gap: 6px !important;
+    padding: 8px 12px !important;
+    gap: 5px !important;
   }
 
   .cashout-panel button {
-    padding-top: 8px !important;
-    padding-bottom: 8px !important;
-    font-size: 18px !important;
+    padding-top: 7px !important;
+    padding-bottom: 7px !important;
+    font-size: 17px !important;
   }
 
   .pack-wrap {
-    justify-content: center !important;
+    justify-content: flex-start !important;
     gap: 6px !important;
     padding-top: 4px !important;
-    padding-bottom: 4px !important;
+    padding-bottom: 8px !important;
   }
 
   .pack-wrap h2 {
@@ -573,8 +584,8 @@
   }
 
   .pack-grid {
-    padding: 8px 12px !important;
-    gap: 10px !important;
+    padding: 8px 10px !important;
+    gap: 8px !important;
   }
 
   .title-layout {

@@ -54,7 +54,16 @@ export const CardTooltipPortal: React.FC<CardTooltipPortalProps> = ({
       const t = tipEl.getBoundingClientRect();
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      const pad = 8;
+      const rootStyle = getComputedStyle(document.documentElement);
+      const parseInset = (name: string) => parseFloat(rootStyle.getPropertyValue(name)) || 0;
+      const sat = parseInset('--sat');
+      const sab = parseInset('--sab');
+      const sal = parseInset('--sal');
+      const sar = parseInset('--sar');
+      const minLeft = sal + 8;
+      const maxRight = vw - sar - 8;
+      const minTop = sat + 8;
+      const maxBottom = vh - sab - 8;
 
       let left: number;
       if (preferredAlign === 'left') {
@@ -64,27 +73,27 @@ export const CardTooltipPortal: React.FC<CardTooltipPortalProps> = ({
       } else {
         left = a.left + a.width / 2 - t.width / 2;
       }
-      left = Math.max(pad, Math.min(vw - t.width - pad, left));
+      left = Math.max(minLeft, Math.min(maxRight - t.width, left));
 
       const topIfAbove = a.top - t.height - gap;
       const topIfBelow = a.bottom + gap;
 
       let top: number;
       if (preferredSide === 'bottom') {
-        if (topIfBelow + t.height <= vh - pad) {
+        if (topIfBelow + t.height <= maxBottom) {
           top = topIfBelow;
-        } else if (topIfAbove >= pad) {
+        } else if (topIfAbove >= minTop) {
           top = topIfAbove;
         } else {
-          top = Math.max(pad, vh - t.height - pad);
+          top = Math.max(minTop, maxBottom - t.height);
         }
       } else {
-        if (topIfAbove >= pad) {
+        if (topIfAbove >= minTop) {
           top = topIfAbove;
-        } else if (topIfBelow + t.height <= vh - pad) {
+        } else if (topIfBelow + t.height <= maxBottom) {
           top = topIfBelow;
         } else {
-          top = pad;
+          top = minTop;
         }
       }
 
@@ -109,8 +118,8 @@ export const CardTooltipPortal: React.FC<CardTooltipPortalProps> = ({
         position: 'fixed',
         left: `${coords.left}px`,
         top: `${coords.top}px`,
-        maxWidth: 'calc(100vw - 16px)',
-        maxHeight: 'calc(100dvh - 16px)',
+        maxWidth: 'calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 16px)',
+        maxHeight: 'calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px)',
         opacity: coords.ready ? 1 : 0,
         zIndex: 120,
       }}

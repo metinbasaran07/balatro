@@ -301,28 +301,28 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </div>
 
           <div className="shrink-0 grid grid-cols-4 gap-1 items-stretch">
-            <div className="bg-[#222a32] border border-[#161c21] rounded-lg px-1.5 py-1 flex flex-col items-center justify-center min-w-[36px] sm:min-w-[46px]">
-              <span className="text-[9px] sm:text-[10px] font-display font-bold text-slate-200 leading-none truncate max-w-[42px]">
+            <div className="bg-[#222a32] border border-[#161c21] rounded-lg px-1 sm:px-1.5 py-1 flex flex-col items-center justify-center min-w-[38px] sm:min-w-[46px]">
+              <span className="text-[9px] sm:text-[10px] font-display font-bold text-slate-200 leading-none whitespace-nowrap">
                 {t.hands}
               </span>
               <span className="font-mono-num font-extrabold text-sm sm:text-base text-[#009dff] leading-tight mt-0.5">
                 {state.handsLeft}
               </span>
             </div>
-            <div className="bg-[#222a32] border border-[#161c21] rounded-lg px-1.5 py-1 flex flex-col items-center justify-center min-w-[36px] sm:min-w-[46px]">
-              <span className="text-[9px] sm:text-[10px] font-display font-bold text-slate-200 leading-none truncate max-w-[42px]">
+            <div className="bg-[#222a32] border border-[#161c21] rounded-lg px-1 sm:px-1.5 py-1 flex flex-col items-center justify-center min-w-[42px] sm:min-w-[48px]">
+              <span className="text-[9px] sm:text-[10px] font-display font-bold text-slate-200 leading-none whitespace-nowrap">
                 {t.discards}
               </span>
               <span className="font-mono-num font-extrabold text-sm sm:text-base text-[#fe5f55] leading-tight mt-0.5">
                 {state.discardsLeft}
               </span>
             </div>
-            <div className="bg-[#222a32] border border-[#161c21] rounded-lg px-1.5 py-1 flex items-center justify-center min-w-[42px] sm:min-w-[54px]">
+            <div className="bg-[#222a32] border border-[#161c21] rounded-lg px-1 sm:px-1.5 py-1 flex items-center justify-center min-w-[40px] sm:min-w-[54px]">
               <span className="font-mono-num font-extrabold text-sm sm:text-lg text-[#f5c542] balatro-text-shadow leading-none">
                 ${state.money}
               </span>
             </div>
-            <div className="bg-[#222a32] border border-[#161c21] rounded-lg px-1.5 py-1 flex flex-col items-center justify-center min-w-[38px] sm:min-w-[48px]">
+            <div className="bg-[#222a32] border border-[#161c21] rounded-lg px-1 sm:px-1.5 py-1 flex flex-col items-center justify-center min-w-[38px] sm:min-w-[48px]">
               <span className="font-mono-num font-extrabold text-[11px] sm:text-xs text-[#f59e0b] leading-none">
                 A{state.ante}/8
               </span>
